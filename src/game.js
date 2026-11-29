@@ -1990,8 +1990,9 @@ export class Game {
       }
       case 'rain':
         this.zones.push({ kind: 'rain', x, z, r: S.r, t: 0, dur: 3, acc: 0.45, dmg: dmg * 0.42, team: h.team, src: h });
-        this.fx.area(x, z, S.r, '#2b3f6b', 3, 'soft', 0.4);
-        this.fx.marker(x, z, '#ee574c', { r: S.r, dur: 0.6, tex: 'ringDash' });
+        // 落点圈留满 3 秒：看得清雨下在哪、下到什么时候
+        this.fx.area(x, z, S.r, '#2b3f6b', 3, 'soft', 0.55);
+        this.fx.marker(x, z, '#ee574c', { r: S.r, dur: 3.2, tex: 'ringDash', from: 0.85 });
         this.sound.play('bow', 0.9);
         break;
       case 'shield': {
@@ -2102,7 +2103,7 @@ export class Game {
         this.zones.push({ kind: 'rain', x, z, r: S.r, t: 0, dur: 3, acc: 0.45, dmg: dmg * 0.5, stun: 1.0, team: h.team, src: h });
         this.fx.area(x, z, S.r, '#f08a4b', 3, 'soft', 0.32);
         this.fx.cranes(x, z, S.r, 3);
-        this.fx.marker(x, z, '#f08a4b', { r: S.r, dur: 0.6, tex: 'ringDash' });
+        this.fx.marker(x, z, '#f08a4b', { r: S.r, dur: 3.2, tex: 'ringDash', from: 0.85 });
         this.sound.play('bow', 0.9);
         break;
       default: return false;

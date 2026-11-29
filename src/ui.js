@@ -182,6 +182,8 @@ export class UI {
     on('btnMusic', () => this.toggleMusic());
     on('btnRestart', () => { if (this.app.state !== 'menu') this.app.startGame(); });
     on('btnSneak', () => this.app.input.toggleSneak());
+    // 竖屏：不常用的按钮收在「⋯」里，点一下展开 / 收起
+    on('btnMore', () => $('sysbtns').classList.toggle('open'));
     // 选中面板右上角的 ✕：取消选择（触屏上没有 Esc）
     $('selpanel').addEventListener('click', e => { if (e.target.closest('#selX')) this.app.game.deselect(); });
     on('btnAll', () => this.app.input.selectAll());

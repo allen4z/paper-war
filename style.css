@@ -828,3 +828,13 @@ body.portrait .deck-cards { grid-template-columns: repeat(5, 1fr); }
 body.portrait .roster, body.portrait .unit-grid, body.portrait .hero-grid { grid-template-columns: repeat(2, 1fr); }
 body.portrait .hero-detail, body.portrait .rank, body.portrait .how-grid, body.portrait .keys-table { grid-template-columns: minmax(0, 1fr); }
 body.portrait .matrix-wrap { overflow-x: auto; }
+
+/* 竖屏顶部精简：只留暂停、潜行、全选，其余收进「⋯」；军衔和部队数先不显示 */
+.sbtn.more { display: none; font-size: 22px; font-weight: 700; }
+body.portrait .sbtn.more { display: grid; place-items: center; }
+body.portrait #sysbtns .minor { display: none; }
+body.portrait #sysbtns.open .minor { display: grid; place-items: center; }
+body.portrait #sysbtns.open .more { background: var(--gold); }
+body.portrait #rankbox, body.portrait #army { display: none; }
+body.portrait #sysbtns { top: 118px; }
+body.portrait #hint, body.portrait #centerTop, body.portrait #selpanel { top: 182px; }

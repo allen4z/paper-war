@@ -39,7 +39,22 @@ export class InputController {
     this.ghost.visible = false;
     app.scene.add(this.ghost);
 
+    // 施法距离圈：瞄准技能时围着英雄画一圈，圈外放不到
+    this.rangeRing = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: app.tex.ringDash, transparent: true, depthWrite: false, color: '#f6c445', opacity: 0.55 }));
+    this.rangeRing.renderOrder = 5;
+    this.rangeRing.visible = false;
+    app.scene.add(this.rangeRing);
+
     this.bind();
+  }
+
+  // 技能真正会落在哪：点得比施法距离远，就落在朝那个方向的最远处（和 game.castHero 的算法一致）
+  castPoint(type, x, z) {
+    const h = this.app.game.hero, S = SKILLS[type];
+    if (!h || !S) return { x, z };
+    if (!S.cast) return { x: h.x, z: h.z }; // 以自己为中心的技能
+    const dx = x - h.x, dz = z - h.z, d = Math.hypot(dx, dz);
+    return d > S.cast ? { x: h.x + dx / d * S.cast, z: h.z + dz / d * S.cast } : { x, z };
   }
 
   // 纸变高了（44 → 52），镜头跟着拉远一点，开局还是能看到整张纸
@@ -399,7 +414,13 @@ export class InputController {
     const pick = this.pick(cx, cy);
     if (!pick.ground) return;
     this.ghost.position.set(pick.ground.x, 0.06, pick.ground.z);
-    if (this.casting) { this.ghost.material.color.set('#f6c445'); return; }
+    if (this.casting) {
+      // 瞄准圈画在技能真正会落的地方，不是鼠标底下
+      const p = this.castPoint(this.casting, pick.ground.x, pick.ground.z);
+      this.ghost.position.set(p.x, 0.06, p.z);
+      this.ghost.material.color.set('#f6c445');
+      return;
+    }
     const ok = this.app.game.canDeploy(TEAM.PLAYER, pick.ground.x, pick.ground.z, this.placing);
     this.ghost.material.color.set(ok ? '#3f7df2' : '#ee574c');
     this.ghostOk = ok;
@@ -442,6 +463,8 @@ export class InputController {
     this.ghost.scale.set(S.r * 2.19, 1, S.r * 2.19);
     this.ghost.position.set(0, -5, 0);
     this.ghost.material.color.set('#f6c445');
+    this.rangeRing.visible = S.cast > 0;
+    this.rangeRing.scale.set(S.cast * 2.19, 1, S.cast * 2.19);
     app.ui.setCasting(type);
     app.sound.play('click');
   }
@@ -449,6 +472,7 @@ export class InputController {
   stopCast() {
     const was = this.casting;
     this.casting = null;
+    this.rangeRing.visible = false;
     if (!this.placing) this.ghost.visible = false;
     this.app.ui.setCasting(null);
     return was;
@@ -516,6 +540,8 @@ export class InputController {
       c.dtx = clamp(c.dtx + (-Math.sin(yaw) * fz + Math.cos(yaw) * fx) * sp, -22, 22);
       c.dtz = clamp(c.dtz + (-Math.cos(yaw) * fz - Math.sin(yaw) * fx) * sp, -24, 26); // 平移范围放宽：地图上任何一处都能挪到没有界面挡着的地方
     }
+    // 施法距离圈跟着英雄走；英雄没了就收起来
+    if (this.rangeRing.visible) { const h = app.game.hero; if (h && h.alive) this.rangeRing.position.set(h.x, 0.058, h.z); else this.rangeRing.visible = false; }
     const k = 1 - Math.exp(-dt * 9);
     if (!isFinite(c.dist)) c.dist = c.ddist;
     c.yaw += (c.dyaw - c.yaw) * k;

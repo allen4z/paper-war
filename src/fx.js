@@ -187,6 +187,7 @@ export class FX {
   marker(x, z, color, { follow = null, r = 1.1, dur = 0.9, tex = 'markerX', from = 1.35 } = {}) {
     const m = this.markers[this.mCursor++ % MAX_MARKERS];
     m.on = true; m.t = 0; m.dur = dur; m.follow = follow; m.r = r; m.from = from;
+    m.mesh.position.set(x, 0.055, z); // 标记画在指定的位置（以前漏了这一句，圈会留在上一个标记的旧位置上）
     m.mesh.material.map = this.T[tex];
     m.mesh.material.color.set(color);
     m.mesh.material.opacity = 0.95;
@@ -492,7 +493,7 @@ export class FX {
 
   // 墨雨：从天上落下一把铅笔，砸在地上溅起纸屑
   rainDrop(x, z, r) {
-    this.burst(x, 6.5, z, { count: 12, colors: ['#f2b632', '#2d2a2e', '#e6c79a'], speed: 0.3, up: -2, size: 0.1, life: 1.3, spread: r * 1.7 });
+    this.burst(x, 5, z, { count: 22, colors: ['#f2b632', '#2d2a2e', '#e6c79a'], speed: 0.3, up: -3, size: 0.17, life: 1.1, spread: r * 1.7 });
     this.burst(x, 0.25, z, { count: 3, colors: PAPER, speed: 2.5, up: 2.4, size: 0.07, life: 0.5, spread: r * 1.6 });
   }
 
