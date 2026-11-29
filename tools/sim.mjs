@@ -1,0 +1,220 @@
+// 数值模拟（不开浏览器）。
+//   node tools/sim.mjs duel [每组几场]            同样墨水的 A 兵种对 B 兵种，在空地上对冲，看克制关系
+//   node tools/sim.mjs match [场数] [k=v ...]     两个电脑指挥官按同一套规则打整局，看蓝方胜率
+//       map=classic|river|plain|zigzag|all   heroA=knight heroB=ruler   biasA=tank:0.6（蓝方多出某个兵种）
+//       diff=easy|normal|hard  tier=军衔  lvl=英雄等级
+//   node tools/sim.mjs heroes [每组几场]          每位英雄轮流对其他英雄，看英雄强弱
+//   node tools/sim.mjs units [每组几场]           蓝方偏科多出某个兵种，对标准出兵，看哪个兵种过强 / 过弱
+//   node tools/sim.mjs ladder [每格几场]        电脑玩家打单机三个难度 × 三档军衔，看难度曲线
+//   node tools/sim.mjs maps [每图几场]            每张地图蓝红胜率（应该接近 50%）和平均时长
+//   node tools/sim.mjs check                      冒烟检查：每张地图、每位英雄都能把一局打完，不报错
+import { makeGame, Commander, config, maps } from './headless.mjs';
+
+const { UNITS, UNIT_TYPES, HERO_IDS, HEROES, HERO_UP, DIFFICULTY, aiParamsForRank } = config;
+const { MAPS, MAP_IDS } = maps;
+const { game } = makeGame();
+const DT = 1 / 30;
+const errors = [];
+const origErr = console.error;
+console.error = (...a) => { errors.push(a.map(String).join(' ')); };
+
+// 一块什么都没有的空地，专门用来对冲
+MAPS.arena = { key: 'arena', name: '空地', pots: [], peaks: [], blots: [], walls: [], rivers: [], bridges: [], trees: 0, rocks: 0, lanes: [0], stageZ: 3 };
+
+const value = team => game.units.reduce((n, u) => n + (u.alive && u.team === team && UNITS[u.type] ? UNITS[u.type].cost / UNITS[u.type].count * Math.max(0, u.hp) / u.maxHp : 0), 0);
+
+function duel(a, b, ink = 600) {
+  game.reset({ map: 'arena' });
+  const put = (team, type, z) => {
+    const n = Math.max(1, Math.round(ink / UNITS[type].cost)), list = [];
+    for (let i = 0; i < n; i++) list.push(game.summon(team, type, UNITS[type].count, (i - (n - 1) / 2) * 3.4, z + (i % 2) * 1.5 * Math.sign(z)));
+    return { list, v: n * UNITS[type].cost };
+  };
+  const A = put(0, a, 6.5), B = put(1, b, -6.5);
+  game.orderMove(A.list, 0, 1.5);
+  game.orderMove(B.list, 0, -1.5);
+  let idle = 0;
+  while (game.time < 80) {
+    game.update(DT);
+    const va = value(0), vb = value(1);
+    if (va <= 0 || vb <= 0) break;
+    // 两边都站住不打了（比如医疗兵对医疗兵）：再推一把
+    if (++idle % 300 === 0) { game.orderMove(game.squads.filter(s => s.team === 0), 0, -1); game.orderMove(game.squads.filter(s => s.team === 1), 0, 1); }
+  }
+  return value(0) / A.v - value(1) / B.v; // >0 蓝方（a）赢，数值是剩下多少比例
+}
+
+function upFor(id) {
+  const o = {};
+  for (const k of Object.keys(HERO_UP[id])) o[k] = 1;
+  return o;
+}
+
+function match(o = {}) {
+  const diff = DIFFICULTY[o.diff || 'hard'], tier = o.tier === undefined ? 3 : +o.tier, lvl = +(o.lvl || 4);
+  const mk = () => ({ ...aiParamsForRank(tier, diff), hero: o.hero !== '0', focusHero: false });
+  const pa = { ...mk(), bias: o.biasA || null }, pb = { ...mk(), bias: o.biasB || null };
+  const heroA = o.heroA || HERO_IDS[Math.floor(Math.random() * HERO_IDS.length)], heroB = o.heroB || HERO_IDS[Math.floor(Math.random() * HERO_IDS.length)];
+  game.reset({ map: o.map || 'classic', heroId: heroA, heroUp: upFor(heroA), heroLevel: lvl, aiParams: pb, mp: { role: 'host', map: o.map || 'classic', foe: { id: heroB, up: upFor(heroB), level: lvl } } });
+  const ca = new Commander(game, pa, 0), cb = new Commander(game, pb, 1);
+  while (game.state === 'playing' && game.time < 900) { game.update(DT); ca.update(DT); cb.update(DT); }
+  const b = game.world.bases, left = t => Math.max(0, b[t].shell) + Math.max(0, b[t].hp);
+  const win = game.state === 'over' ? (b[0].alive ? 0 : 1) : -1;
+  return { win, time: game.time, heroA, heroB, left: [left(0), left(1)], sudden: game.suddenDeath };
+}
+
+function series(n, o) {
+  let w = 0, l = 0, t = 0, time = 0, sd = 0;
+  for (let i = 0; i < n; i++) {
+    const r = match(o);
+    if (r.win === 0) w++; else if (r.win === 1) l++; else t++;
+    time += r.time;
+    if (r.sudden) sd++;
+  }
+  return { w, l, t, rate: w / Math.max(1, w + l), time: time / n, sd };
+}
+const pct = v => (v * 100).toFixed(0).padStart(3) + '%';
+const parseKv = args => {
+  const o = {};
+  for (const a of args) {
+    const [k, v] = a.split('=');
+    if (k === 'biasA' || k === 'biasB') { const [u, w] = v.split(':'); o[k] = { [u]: +w }; } else o[k] = v;
+  }
+  return o;
+};
+
+const [mode = 'check', a1, ...rest] = process.argv.slice(2);
+const N = +a1 || 0;
+const t0 = performance.now();
+
+if (mode === 'duel') {
+  const n = N || 6;
+  console.log(`同样 600 墨水对冲，每组 ${n} 场。格子里是「行」对「列」的平均剩余优势（+ 行赢，- 列赢）`);
+  console.log('         ' + UNIT_TYPES.map(k => UNITS[k].name.padStart(5)).join(' '));
+  for (const a of UNIT_TYPES) {
+    const row = UNIT_TYPES.map(b => {
+      let s = 0;
+      for (let i = 0; i < n; i++) s += duel(a, b);
+      return ((s / n) * 100).toFixed(0).padStart(6);
+    });
+    console.log(UNITS[a].name.padEnd(5, '　') + row.join(' '));
+  }
+} else if (mode === 'match') {
+  const o = parseKv([a1, ...rest].filter(x => x && x.includes('=')));
+  const list = o.map === 'all' ? MAP_IDS : [o.map || 'classic'];
+  for (const m of list) {
+    const r = series(N || 20, { ...o, map: m });
+    console.log(`${MAPS[m].name}  蓝 ${r.w} 胜 ${r.l} 负 ${r.t} 超时  蓝方胜率 ${pct(r.rate)}  平均 ${(r.time / 60).toFixed(1)} 分钟  加时 ${r.sd}`);
+  }
+} else if (mode === 'heroes') {
+  const n = N || 6;
+  console.log(`每位英雄（蓝）对每位英雄（红），每组 ${n} 场，四张地图轮着打。最后一列是总胜率`);
+  console.log('           ' + HERO_IDS.map(k => HEROES[k].name.slice(0, 2).padStart(4)).join(' ') + '   总');
+  for (const a of HERO_IDS) {
+    let w = 0, g = 0;
+    const row = HERO_IDS.map(b => {
+      let ww = 0, gg = 0;
+      for (let i = 0; i < n; i++) {
+        // 蓝红各打一半，抵消先后手 / 位置的影响
+        const flip = i % 2 === 1, r = match({ map: MAP_IDS[i % MAP_IDS.length], heroA: flip ? b : a, heroB: flip ? a : b });
+        if (r.win < 0) continue;
+        gg++;
+        if ((r.win === 0) !== flip) ww++;
+      }
+      w += ww; g += gg;
+      return pct(ww / Math.max(1, gg)).padStart(5);
+    });
+    console.log(HEROES[a].name.padEnd(5, '　') + row.join(' ') + '  ' + pct(w / Math.max(1, g)));
+  }
+} else if (mode === 'units') {
+  const n = N || 16;
+  console.log(`一方偏科（出兵权重 +0.6）对标准出兵，每个兵种 ${n} 场，四张地图轮着打。50% 上下算正常`);
+  for (const k of UNIT_TYPES) {
+    let w = 0, g = 0, time = 0;
+    for (let i = 0; i < n; i++) {
+      const flip = i % 2 === 1, bias = { [k]: 0.6 };
+      const r = match({ map: MAP_IDS[i % MAP_IDS.length], [flip ? 'biasB' : 'biasA']: bias });
+      time += r.time;
+      if (r.win < 0) continue;
+      g++;
+      if ((r.win === 0) !== flip) w++;
+    }
+    console.log(`${UNITS[k].name.padEnd(4, '　')} 偏科方胜率 ${pct(w / Math.max(1, g))}（${w}/${g}）  平均 ${(time / n / 60).toFixed(1)} 分钟`);
+  }
+} else if (mode === 'ladder') {
+  // 单机的难度曲线：蓝方用一个固定水平的指挥官（普通难度的打法；PLAYER=hard 换成困难的打法）充当玩家，红方是真正的单机敌军（规则和游戏里一样）
+  const n = N || 30;
+  console.log(`蓝方 = 固定水平的电脑玩家，红方 = 单机敌军。每格 ${n} 场，四张地图轮着打`);
+  for (const dk of ['easy', 'normal', 'hard']) {
+    for (const tier of [0, 4, 8]) {
+      let w = 0, g = 0, time = 0;
+      for (let i = 0; i < n; i++) {
+        const foe = aiParamsForRank(tier, DIFFICULTY[dk]), me = { ...aiParamsForRank(0, DIFFICULTY[process.env.PLAYER || 'normal']), hero: true, focusHero: false };
+        const hero = HERO_IDS[i % HERO_IDS.length];
+        // 和游戏里一样：敌方英雄比玩家低几级（HERO_GROW.foeLag）；玩家的英雄等级大致跟着军衔涨，天赋只点了每样一级
+        const lvl = process.env.FLAT ? 1 : 1 + tier; // FLAT=1：玩家的英雄不成长，单看军衔让敌军强了多少
+        foe.heroLevel = Math.max(foe.heroLevel, lvl - config.HERO_GROW.foeLag);
+        const pool = foe.heroPool || ['knight'];
+        game.reset({ map: MAP_IDS[i % MAP_IDS.length], heroId: hero, heroUp: tier && !process.env.FLAT ? upFor(hero) : {}, heroLevel: lvl, aiParams: foe, aiHeroId: pool[i % pool.length] });
+        const ca = new Commander(game, me, 0), cb = new Commander(game, foe, 1);
+        while (game.state === 'playing' && game.time < 900) { game.update(DT); ca.update(DT); cb.update(DT); }
+        time += game.time;
+        if (game.state !== 'over') continue;
+        g++;
+        if (game.world.bases[0].alive) w++;
+      }
+      console.log(`${DIFFICULTY[dk].name} · 军衔 ${String(tier).padStart(2)} 级  玩家方胜率 ${pct(w / Math.max(1, g))}（${w}/${g}）  平均 ${(time / n / 60).toFixed(1)} 分钟`);
+    }
+  }
+} else if (mode === 'maps') {
+  for (const m of MAP_IDS) {
+    const r = series(N || 20, { map: m });
+    console.log(`${MAPS[m].name.padEnd(5, '　')} 蓝 ${r.w} : 红 ${r.l}  超时 ${r.t}  蓝方胜率 ${pct(r.rate)}  平均 ${(r.time / 60).toFixed(1)} 分钟  打到加时 ${r.sd}`);
+  }
+} else {
+  // 冒烟检查
+  let bad = 0;
+  const ok = (cond, msg) => { if (!cond) { bad++; console.log('  ✗ ' + msg); } };
+  for (const m of MAP_IDS) {
+    for (const h of HERO_IDS) {
+      const r = match({ map: m, heroA: h, heroB: HERO_IDS[(HERO_IDS.indexOf(h) + 3) % HERO_IDS.length] });
+      ok(r.win >= 0, `${MAPS[m].name} / ${HEROES[h].name}：15 分钟没打完`);
+      ok(game.units.every(u => isFinite(u.x) && isFinite(u.z) && isFinite(u.hp)), `${MAPS[m].name} / ${HEROES[h].name}：出现了 NaN`);
+    }
+    // 箭塔够不着任何墨水瓶的营地；营地里的坦克也够不着城堡
+    game.reset({ map: m });
+    for (const b of game.world.bases) {
+      for (const p of game.world.pots) {
+        const d = Math.hypot(p.x - b.towerX, p.z - b.towerZ) - config.WORLD.potDeployRadius;
+        ok(d > config.BASE.towerRange + 1, `${MAPS[m].name}：箭塔离墨水瓶营地只有 ${d.toFixed(1)} 格`);
+        const e = Math.hypot(p.x - b.x, p.z - b.z) - config.WORLD.potDeployRadius - b.radius;
+        ok(e > UNITS.tank.range, `${MAPS[m].name}：营地边上的坦克够得着城堡（${e.toFixed(1)} 格）`);
+      }
+    }
+  }
+  // 联机快照：房主把每个兵种、两位新英雄打包发出去，加入者照着还原出来的应该一个不差
+  {
+    const host = game, guest = makeGame().game;
+    host.reset({ map: 'river', heroId: 'compass', mp: { role: 'host', map: 'river', foe: { id: 'origami', up: {}, level: 1 } } });
+    host.startMpHost(() => {});
+    guest.world.mirror = true;
+    guest.reset({ heroId: 'origami', mp: { role: 'guest', map: 'river', foe: { id: 'compass', up: {}, level: 1 } } });
+    guest.startMpGuest(() => {});
+    UNIT_TYPES.forEach((t, i) => { host.summon(i % 2, t, UNITS[t].count, -9 + i * 3, i % 2 ? -9 : 9); });
+    host.ink = [999, 999];
+    host.spawnHero(0, 0, 13);
+    host.spawnHero(1, 0, -13);
+    host.update(DT);
+    guest.applySnapshot(host.encodeSnapshot());
+    const sig = (g, flip) => g.units.map(u => `${u.id}:${flip ? 1 - u.team : u.team}:${u.type}:${u.heroId || ''}`).sort().join(',');
+    ok(sig(host, false) === sig(guest, true), '联机快照：加入者还原出来的单位和房主的对不上');
+    ok(guest.world.pots.length === 4, '联机快照：加入者的地图不是房主选的那张');
+    host.stopMp();
+    host.mp = null;
+  }
+  ok(!errors.length, `运行中有 ${errors.length} 条报错：${errors.slice(0, 3).join(' | ')}`);
+  console.log(bad ? `有 ${bad} 项没通过` : '全部通过');
+  process.exitCode = bad ? 1 : 0;
+}
+if (errors.length && mode !== 'check') origErr(`运行中有 ${errors.length} 条报错，例如：${errors[0]}`);
+console.log(`（用时 ${((performance.now() - t0) / 1000).toFixed(1)} 秒）`);

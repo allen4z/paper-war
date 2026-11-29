@@ -1,0 +1,13 @@
+{
+  "name": "paper-war-3d",
+  "version": "1.0.0",
+  "description": "纸上战争 3D —— 在一张草稿纸上指挥纸片大军的 3D 即时战略游戏",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node server.mjs",
+    "open": "node server.mjs --open",
+    "check": "node tools/sim.mjs check",
+    "sim": "node tools/sim.mjs"
+  }
+}

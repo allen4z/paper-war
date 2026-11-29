@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>纸上战争 3D</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='5' width='26' height='22' rx='3' fill='%23fbf6e6' stroke='%232b2521' stroke-width='2'/%3E%3Cpath d='M7 12h18M7 17h18M7 22h12' stroke='%233f7df2' stroke-width='1.5'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
+</head>
+<body data-theme="normal">
+  <canvas id="scene"></canvas>
+  <div id="vignette"></div>
+  <div id="labels"></div>
+  <div id="selbox"></div>
+
+  <!-- 游戏中界面 -->
+  <div id="hud" class="hidden">
+    <div id="topbar">
+      <div class="tl">
+        <div class="note" id="inkbox">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c3.2 4.3 6 7.6 6 11a6 6 0 0 1-12 0c0-3.4 2.8-6.7 6-11z"/></svg>
+          <b id="ink">0</b><span id="income">+3.0/秒</span>
+        </div>
+        <div class="note" id="rankbox" title="军衔">
+          <span id="rankBadge"></span><span id="rankName">列兵</span>
+          <div class="rprog"><i id="rankFill"></i></div>
+        </div>
+      </div>
+      <div id="versus">
+        <div class="basebar"><span class="lbl me">我方城堡</span><div class="bar" id="barMe" title="右边蓝的是城堡本体，左边灰的是外壳（城墙 + 箭塔）。外壳先掉，没了箭塔就哑了"><i id="hpMe"></i><i id="shellMe" class="shell"></i></div></div>
+        <div id="timer" class="note">00:00</div>
+        <div class="basebar"><div class="bar foe" id="barFoe" title="右边红的是城堡本体，左边灰的是外壳（城墙 + 箭塔）。先打破外壳才能伤到本体"><i id="hpFoe"></i><i id="shellFoe" class="shell"></i></div><span class="lbl foe">敌方城堡</span><span class="lbl foe soft" id="foeIncome" title="敌军的墨水收入（规则和我方完全一样）">+3.0/秒</span></div>
+      </div>
+      <div class="note" id="army">部队 <b id="armyN">0</b> 队</div>
+    </div>
+
+    <div id="hint" class="sticky hidden"></div>
+    <div id="centerTop"><div id="toasts"></div></div>
+    <div id="placingTip" class="hidden"></div>
+
+    <div id="bottomLeft">
+      <div id="skillbar">
+        <!-- 前三个是出战英雄的技能，开局时由界面按英雄生成 -->
+        <span id="heroSkills" class="hskills"></span>
+        <i class="vsep"></i>
+        <button class="tech" data-tech="atk" type="button"><img alt=""><span class="tname"></span><span class="tlv"></span><span class="tcost"></span></button>
+        <button class="tech" data-tech="hp" type="button"><img alt=""><span class="tname"></span><span class="tlv"></span><span class="tcost"></span></button>
+        <button class="tech" data-tech="spd" type="button"><img alt=""><span class="tname"></span><span class="tlv"></span><span class="tcost"></span></button>
+        <i class="vsep"></i>
+        <button class="skill wide" id="btnMini" type="button"><img alt=""><span>课间小游戏</span><kbd>G</kbd><span class="cd"></span></button>
+      </div>
+      <div id="cards">
+        <button class="card hero" id="heroCard" type="button">
+          <img id="heroImg" alt="英雄">
+          <span class="clevel" id="heroLv">Lv.1</span>
+          <span class="cname" id="heroName">英雄</span>
+          <kbd>5</kbd>
+          <span class="chstate" id="heroState">召唤</span>
+          <span class="cd" id="heroCd"></span>
+        </button>
+      </div>
+    </div>
+
+    <div id="selpanel" class="note hidden"></div>
+
+    <div id="sysbtns">
+      <button class="sbtn" id="btnPause" type="button" title="暂停 / 继续（空格）">
+        <svg class="i-pause" viewBox="0 0 24 24"><path d="M6 4h4.2v16H6zM13.8 4H18v16h-4.2z"/></svg>
+        <svg class="i-play" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg>
+      </button>
+      <button class="sbtn" id="btnSound" type="button" title="音效开关（M）">
+        <svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4zm12.6-1.9a7 7 0 0 1 0 9.8l-1.4-1.4a5 5 0 0 0 0-7l1.4-1.4z"/></svg>
+      </button>
+      <button class="sbtn" id="btnMusic" type="button" title="音乐开关（N）">
+        <svg viewBox="0 0 24 24"><path d="M9 18.5A2.5 2.5 0 1 1 7 16V6l11-2v11.5a2.5 2.5 0 1 1-2-2.45V7.4l-7 1.3v9.8z"/></svg>
+      </button>
+      <button class="sbtn wide" id="btnSneak" type="button" title="潜行 / 取消潜行（T）：选中部队后点这里。潜行时移动变慢、敌人贴近才发现、箭塔看不见；第一击伤害翻倍">潜行</button>
+      <button class="sbtn wide" id="btnAll" type="button" title="选中全部部队（Ctrl+A）">全选</button>
+      <button class="sbtn wide" id="btnHero" type="button" title="英雄（O）">英雄</button>
+      <button class="sbtn" id="btnHelp" type="button" title="怎么玩（H）">?</button>
+      <button class="sbtn" id="btnRestart" type="button" title="重新开始">
+        <svg viewBox="0 0 24 24"><path d="M12 5a7 7 0 1 0 6.4 4.2h-2.3A5 5 0 1 1 12 7v3l4.6-3.6L12 2.6V5z"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- 作业本：主页 / 英雄 / 军衔 / 玩法 / 设置 / 本局结算 都在这一本里翻页 -->
+  <div id="book" class="overlay">
+    <div class="sheet">
+      <nav class="rail">
+        <div class="rail-logo">纸上战争<b>3D</b></div>
+        <div id="railTabs" class="rail-tabs"></div>
+        <div class="rail-foot">
+          <button id="btnResume" type="button" class="big-btn ghost hidden" data-act="resume">返回战场</button>
+          <span class="ver">画出来，然后赢下它</span>
+        </div>
+      </nav>
+      <main class="pages" id="pages">
+        <section class="pg" id="pg_home"></section>
+        <section class="pg" id="pg_heroes"></section>
+        <section class="pg" id="pg_rank"></section>
+        <section class="pg" id="pg_howto"></section>
+        <section class="pg" id="pg_settings"></section>
+        <section class="pg" id="pg_result"></section>
+        <section class="pg" id="pg_room"></section>
+      </main>
+    </div>
+  </div>
+
+  <!-- 课间小游戏 -->
+  <div id="minigame" class="overlay hidden">
+    <div class="menu-card mg-card">
+      <h2 id="mgTitle">接墨滴</h2>
+      <p class="keys" id="mgHow"></p>
+      <div id="mgStage">
+        <div id="mgResult" class="hidden">
+          <b id="mgResTitle"></b>
+          <p id="mgResText"></p>
+          <button id="mgBtn" class="big-btn" type="button">回到战场</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="paused" class="overlay lite hidden"><div class="paused-card">已暂停<small>按 空格 继续</small></div></div>
+
+  <div id="filewarn" class="overlay hidden">
+    <div class="menu-card">
+      <h2>请通过本地服务器打开</h2>
+      <p class="keys" style="font-size:15px">浏览器不允许直接双击打开使用 ES 模块的页面。<br><br>
+        macOS：双击游戏文件夹里的 <b>开始游戏.command</b><br>
+        其它系统：在文件夹里运行 <b>npm start</b> 或 <b>python3 -m http.server 8765</b>，然后访问 <b>http://localhost:8765</b></p>
+    </div>
+  </div>
+
+  <div id="loading">正在裁纸、削铅笔…</div>
+
+  <script>
+    // 直接双击 index.html（file://）时给出友好提示
+    if (location.protocol === 'file:') {
+      document.addEventListener('DOMContentLoaded', function () {
+        document.getElementById('filewarn').classList.remove('hidden');
+        document.getElementById('loading').classList.add('hidden');
+      });
+    }
+  </script>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

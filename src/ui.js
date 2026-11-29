@@ -1,0 +1,488 @@
+// 游戏中的 HUD：墨水、军衔、兵种卡片、英雄与技能、科技、选中面板、提示、小游戏。
+// 菜单、英雄、军衔、玩法、设置、结算这些整页界面在 screens.js 里。
+import { UNITS, UNIT_TYPES, UNIT_KEYS, TEAM, DIFFICULTY, SKILLS, TECHS, MINI, HERO_UP, ECON } from './config.js';
+import { makePortrait } from './units.js';
+import { makeIcon } from './art.js';
+import { rankOf, heroPoints } from './save.js';
+import { insigniaSVG } from './badge.js';
+import { MINI_IDS, MINI_GAMES, runMiniGame } from './minigames.js';
+
+const $ = id => document.getElementById(id);
+
+const HINTS = [
+  null,
+  '<b>① 画一支部队</b>：点下面的兵种卡片，再在城堡周围的蓝色虚线圈里点一下（快捷键 1～4、6～8，按 5 召唤英雄）',
+  '<b>② 指挥部队</b>：左键点选，右键点地面移动、点敌人进攻；空地上拖动可以框选。选中部队按 <b>T</b> 潜行，摸到敌人身边再右键偷袭（第一击伤害翻倍）',
+  '<b>③ 抢墨水瓶</b>：让部队站进地图中间的虚线圈，收入 +1.6/秒，之后还能在瓶子旁边直接出兵',
+  '<b>④ 英雄和小游戏</b>：选中英雄后按 Q / E / R 放技能（按 O 看英雄页）；空闲时点「课间小游戏」（G）赚墨水、练英雄',
+  '<b>⑤ 拆掉红色城堡就赢了</b>：剑士克弓手和骑兵，弓手克坦克，坦克克剑士和盾兵，盾兵克弓手和骑兵，投石车专拆城堡。赢了军衔会升，对手也会更强',
+];
+
+export class UI {
+  constructor(app) {
+    this.app = app;
+    this.cache = {};
+    this.portraits = {};
+    this.icons = {};
+    this.diff = 'normal';
+    this.mgCtl = null;
+    this.miniReadyAt = MINI.firstAt;
+    app.game.on = (name, data) => this.onGame(name, data);
+    this.buildCards();
+    this.buildSkillbar();
+    this.bind();
+    this.refreshMeta();
+    this.updateSelection();
+  }
+
+  // vtype：兵种名，或「hero_名字」
+  portrait(vtype) {
+    if (!this.portraits[vtype]) this.portraits[vtype] = makePortrait(vtype, TEAM.PLAYER);
+    return this.portraits[vtype];
+  }
+  icon(k) {
+    if (!this.icons[k]) this.icons[k] = makeIcon(k);
+    return this.icons[k];
+  }
+
+  /* ---------------- 构建 HUD ---------------- */
+  buildCards() {
+    $('heroCard').addEventListener('click', () => this.app.input.startPlacement('hero'));
+    this.cards = {};
+    const box = $('cards');
+    UNIT_TYPES.forEach((type, i) => {
+      const U = UNITS[type];
+      const b = document.createElement('button');
+      b.className = 'card';
+      b.type = 'button';
+      b.style.setProperty('--tilt', ((i - 3) * 0.7) + 'deg');
+      b.innerHTML = `
+        <img alt="${U.name}" src="${this.portrait(type)}">
+        <span class="cname">${U.squadName}</span>
+        <span class="ccount">×${U.count}</span>
+        <kbd>${UNIT_KEYS[i]}</kbd>
+        <span class="ccost"><svg viewBox="0 0 24 24"><path d="M12 2.5c3.2 4.3 6 7.6 6 11a6 6 0 0 1-12 0c0-3.4 2.8-6.7 6-11z"/></svg>${U.cost}</span>
+        <span class="cd"></span>`;
+      b.title = `${U.hint} · ${U.tip}`;
+      b.addEventListener('click', () => this.app.input.startPlacement(type));
+      box.appendChild(b);
+      this.cards[type] = { el: b, cd: b.querySelector('.cd') };
+    });
+    this.refreshHeroCard();
+  }
+
+  // 英雄卡片和技能栏跟着出战英雄走
+  refreshHeroCard() {
+    const H = this.app.game.heroDef;
+    $('heroImg').src = this.portrait('hero_' + H.key);
+    $('heroImg').alt = H.name;
+    $('heroName').textContent = H.name;
+    $('heroCard').title = `${H.hint} · ${H.tip}`;
+    $('heroSkills').innerHTML = H.skills.map(k => {
+      const S = SKILLS[k];
+      return `<button class="skill" data-skill="${k}" type="button"><img alt="${S.name}" src="${this.icon(k)}"><kbd>${S.key}</kbd><span class="cd"></span></button>`;
+    }).join('');
+    this.skills = {};
+    for (const k of H.skills) {
+      const b = $('heroSkills').querySelector(`.skill[data-skill="${k}"]`);
+      b.addEventListener('click', () => this.app.input.startCast(k));
+      this.skills[k] = { el: b, cd: b.querySelector('.cd') };
+    }
+    this.cache = {};
+  }
+
+  buildSkillbar() {
+    this.techs = {};
+    for (const k of Object.keys(TECHS)) {
+      const b = document.querySelector(`.tech[data-tech="${k}"]`), T = TECHS[k];
+      b.querySelector('img').src = makeIcon(T.icon);
+      b.querySelector('.tname').textContent = T.name;
+      b.title = `${T.name}：${T.desc} ${T.per} / 级，最多 2 级`;
+      b.addEventListener('click', () => this.buyTech(k));
+      this.techs[k] = { el: b, lv: b.querySelector('.tlv'), cost: b.querySelector('.tcost') };
+    }
+    const mini = $('btnMini');
+    mini.querySelector('img').src = makeIcon('plane');
+    mini.title = '课间小游戏（G）：打一局小游戏，赚墨水、练英雄';
+    mini.addEventListener('click', () => this.startMiniGame());
+  }
+
+  bind() {
+    const press = fn => () => {
+      this.app.sound.unlock();
+      this.app.sound.play('click');
+      fn();
+    };
+    const on = (id, fn) => { const el = $(id); if (el) el.addEventListener('click', press(fn)); };
+    on('btnPause', () => this.togglePause());
+    on('btnSound', () => this.toggleSound());
+    on('btnMusic', () => this.toggleMusic());
+    on('btnRestart', () => { if (this.app.state !== 'menu') this.app.startGame(); });
+    on('btnSneak', () => this.app.input.toggleSneak());
+    on('btnAll', () => this.app.input.selectAll());
+    on('btnHero', () => this.openHeroes());
+    on('btnHelp', () => this.toggleHelp());
+    on('mgBtn', () => this.closeMiniGame());
+  }
+
+  setDiff(d) {
+    this.diff = DIFFICULTY[d] ? d : 'normal';
+    // 换难度 = 换战场背景（作业本的纸也跟着换）
+    this.app.setTheme(this.diff);
+    if (this.app.screens) this.app.screens.refresh();
+  }
+
+  /* ---------------- 游戏事件 ---------------- */
+  onGame(name, data) {
+    const H = this.app.game.heroDef;
+    switch (name) {
+      case 'select': this.updateSelection(); break;
+      case 'toast': this.toast(data.text, data.kind); break;
+      case 'alert':
+        this.toast(data.text, 'foe');
+        this.app.sound.play('alert', 0.8);
+        break;
+      case 'firstSpawn': this.hint(2); break;
+      case 'firstOrder': this.hint(3); break;
+      case 'heroDead': this.toast(`${H.name}倒下了，${Math.ceil(data.t)} 秒后可以重新召唤`, 'warn'); break;
+      case 'heroReady':
+        this.toast(`${H.name}可以在城堡重新召唤了（按 5）`, 'me');
+        this.app.sound.play('pickup');
+        break;
+      case 'heroLevel': this.toast(`${H.name}升到 ${data.level} 级！生命回复，攻击更高`, 'me'); break;
+    }
+  }
+
+  hint(step) {
+    const el = $('hint');
+    clearTimeout(this.hintTimer);
+    if (!this.app.save.hints || !HINTS[step]) { el.classList.add('hidden'); return; }
+    el.innerHTML = HINTS[step];
+    el.classList.remove('hidden', 'pop');
+    void el.offsetWidth;
+    el.classList.add('pop');
+    if (step >= 3) this.hintTimer = setTimeout(() => this.hint(step + 1), step === 3 ? 12000 : 11000);
+  }
+
+  toast(text, kind = '', dur = 3000) {
+    const box = $('toasts');
+    while (box.children.length >= 4) box.firstChild.remove();
+    const el = document.createElement('div');
+    el.className = 'toast ' + kind;
+    el.textContent = text;
+    box.appendChild(el);
+    // 先强制重排再加类名，保证过渡动画一定触发（不依赖 requestAnimationFrame）
+    void el.offsetWidth;
+    el.classList.add('show');
+    setTimeout(() => {
+      el.classList.remove('show');
+      el.classList.add('hide');
+      setTimeout(() => el.remove(), 400);
+    }, dur);
+  }
+
+  setPlacing(type) {
+    this.placingType = type;
+    for (const k of UNIT_TYPES) this.cards[k].el.classList.toggle('active', k === type);
+    $('heroCard').classList.toggle('active', type === 'hero');
+    const tip = $('placingTip');
+    tip.classList.toggle('hidden', !type || !!this.castingType);
+    if (!type) return;
+    tip.textContent = type === 'hero'
+      ? `${this.app.game.heroDef.name}：在蓝色虚线圈内点击，把他（她）画出来`
+      : `${UNITS[type].squadName}：在蓝色虚线圈内点击部署 · 按住 Shift 连续部署 · 右键 / Esc 取消`;
+  }
+
+  setCasting(type) {
+    this.castingType = type;
+    for (const k of Object.keys(this.skills)) this.skills[k].el.classList.toggle('active', k === type);
+    const tip = $('placingTip');
+    tip.classList.toggle('hidden', !type);
+    if (type) tip.textContent = `${SKILLS[type].name}：点击战场上的目标位置施放 · 右键 / Esc 取消`;
+    else if (this.placingType) this.setPlacing(this.placingType);
+  }
+
+  afterCast(type) {
+    this.toast(`${SKILLS[type].name}！`, 'me', 1400);
+  }
+
+  buyTech(k) {
+    const app = this.app, g = app.game;
+    if (g.buyTech(TEAM.PLAYER, k)) {
+      app.sound.play('capture');
+      this.toast(`${TECHS[k].name} 升到 ${g.tech[TEAM.PLAYER][k]} 级：${TECHS[k].desc} ${TECHS[k].per}`, 'me');
+    } else {
+      app.sound.play('error');
+      const lv = g.tech[TEAM.PLAYER][k];
+      this.toast(lv >= TECHS[k].costs.length ? `${TECHS[k].name} 已经满级` : `墨水不够（需要 ${TECHS[k].costs[lv]}）`, 'warn');
+    }
+  }
+
+  updateSelection() {
+    const g = this.app.game, box = $('selpanel');
+    const sel = [...g.selected];
+    if (!sel.length) { box.classList.add('hidden'); return; }
+    box.classList.remove('hidden');
+    const agg = {};
+    for (const s of sel) {
+      const u0 = s.units[0];
+      if (!u0) continue;
+      const key = u0.isHero ? 'hero_' + u0.heroId : s.type;
+      const a = agg[key] || (agg[key] = { n: 0, hp: 0, max: 0, squads: 0, T: u0.T, isHero: u0.isHero, sneak: 0 });
+      a.squads++;
+      if (s.sneak) a.sneak++;
+      for (const u of s.units) { a.n++; a.hp += Math.max(0, u.hp); a.max += u.maxHp; }
+    }
+    box.innerHTML = Object.keys(agg).map(key => {
+      const a = agg[key], U = a.T;
+      const name = a.isHero ? `Lv.${g.heroBattle.level}` : `×${a.squads} 队`;
+      const tag = a.sneak ? `<em class="tag${a.sneak < a.squads ? ' part' : ''}">潜行</em>` : '';
+      return `<div class="selrow"><img src="${this.portrait(key)}" alt=""><div><b>${U.squadName || U.name}</b> ${name}${tag}<span>${a.n} 个单位 · ${U.hint}</span><div class="hpbar"><i style="width:${(a.hp / a.max * 100).toFixed(0)}%"></i></div></div></div>`;
+    }).join('');
+  }
+
+  /* ---------------- 流程 ---------------- */
+  onGameStart(mp) {
+    this.cache = {};
+    this.miniReadyAt = MINI.firstAt;
+    this.refreshHeroCard();
+    this.refreshMeta();
+    this.updateSelection();
+    this.hint(1);
+    this.toast(mp ? `联机对战 · 出战英雄：${this.app.game.heroDef.name} · 你是蓝军，摧毁对面玩家的红色城堡即可获胜` : `${DIFFICULTY[this.diff].name}难度 · 出战英雄：${this.app.game.heroDef.name} · 摧毁红色城堡即可获胜`, '', 3800);
+  }
+
+  togglePause() {
+    const app = this.app;
+    if (app.mp && app.mp.active) { this.toast('联机对局不能暂停', 'warn'); return; }
+    if (app.state === 'playing') {
+      app.state = 'paused';
+      $('paused').classList.remove('hidden');
+      $('btnPause').classList.add('paused');
+    } else if (app.state === 'paused' && !app.screens.pausedByBook) {
+      app.state = 'playing';
+      $('paused').classList.add('hidden');
+      $('btnPause').classList.remove('paused');
+    }
+  }
+
+  escape() {
+    const app = this.app;
+    if (this.mgCtl) return; // 小游戏里不响应
+    if (app.screens.isOpen() && app.screens.ctx === 'game') { app.screens.close(); return; }
+    if (app.input.casting) { app.input.stopCast(); return; }
+    if (app.input.placing) { app.input.stopPlacement(); return; }
+    if (app.state === 'playing' && app.game.selected.size) app.game.deselect();
+  }
+
+  // 玩法说明：对局中打开会暂停，再按一次 H 收起
+  toggleHelp() {
+    const s = this.app.screens;
+    if (s.isOpen() && s.page === 'howto') { s.ctx === 'game' ? s.close() : s.go('home'); return; }
+    s.open('howto', this.bookCtx());
+  }
+
+  openHeroes() {
+    const app = this.app, s = app.screens;
+    s.heroTab = app.game.heroId;
+    s.open('heroes', this.bookCtx());
+  }
+
+  toggleSound() {
+    const s = this.app.sound;
+    s.unlock();
+    this.app.save.sfx = !this.app.save.sfx;
+    this.app.saveNow();
+    this.app.applySettings();
+    this.app.screens.refresh();
+  }
+
+  toggleMusic() {
+    const s = this.app.sound;
+    s.unlock();
+    this.app.save.music = !this.app.save.music;
+    this.app.saveNow();
+    this.app.applySettings();
+    this.app.screens.refresh();
+  }
+
+  /* ---------------- 军衔（HUD 左上角） ---------------- */
+  refreshMeta() {
+    const save = this.app.save, r = rankOf(save.rank);
+    $('rankBadge').innerHTML = insigniaSVG(r.tier);
+    $('rankName').textContent = r.name;
+    $('rankFill').style.width = (r.frac * 100).toFixed(1) + '%';
+    $('rankbox').title = r.max ? '已是最高军衔' : `军衔积分 ${save.rank}，升到下一级需要 ${r.next}`;
+    $('btnHero').classList.toggle('hasPts', heroPoints(save) > 0);
+    if (this.app.screens) this.app.screens.refresh();
+  }
+
+  // 作业本是从哪儿翻开的：菜单 / 对局中 / 结算
+  bookCtx() {
+    const app = this.app;
+    return app.state === 'menu' ? 'menu' : app.game.state === 'over' ? 'over' : 'game';
+  }
+
+  /* ---------------- 小游戏 ---------------- */
+  startMiniGame() {
+    const app = this.app;
+    if (app.mp && app.mp.active) { this.toast('联机对局没有课间小游戏', 'warn'); return; }
+    if (app.state !== 'playing' || this.mgCtl || app.game.time < this.miniReadyAt) return;
+    app.input.stopPlacement();
+    app.input.stopCast();
+    const id = MINI_IDS[Math.floor(Math.random() * MINI_IDS.length)];
+    $('mgTitle').textContent = MINI_GAMES[id].name;
+    $('mgHow').textContent = MINI_GAMES[id].how;
+    $('mgResult').classList.add('hidden');
+    // 只移除上一局的画布（结算面板 #mgResult 也在舞台里，不能整个清空）
+    $('mgStage').querySelectorAll('canvas').forEach(c => c.remove());
+    $('minigame').classList.remove('hidden');
+    app.state = 'minigame'; // 战斗暂停
+    this.mgCtl = runMiniGame(id, $('mgStage'), app.sound, r => this.endMiniGame(r));
+  }
+
+  endMiniGame(r) {
+    // 小游戏奖励：墨水立刻到账，英雄经验永久保留
+    const gained = this.app.applyMiniReward(r);
+    const title = $('mgResTitle');
+    title.textContent = r.win ? '漂亮！' : '时间到';
+    title.className = r.win ? 'win' : '';
+    $('mgResText').innerHTML = `${r.text}<br>英雄经验 +${gained}${this.app.lastHeroUp ? '<br><b>英雄升级了！</b>' : ''}`;
+    $('mgResult').classList.remove('hidden');
+    this.app.sound.play(r.win ? 'mgWin' : 'click');
+  }
+
+  closeMiniGame() {
+    if (!this.mgCtl) return;
+    this.mgCtl.destroy();
+    this.mgCtl = null;
+    $('minigame').classList.add('hidden');
+    this.miniReadyAt = this.app.game.time + MINI.cooldown;
+    this.app.state = 'playing';
+    this.cache.mini = null;
+    this.refreshMeta();
+  }
+
+  /* ---------------- 结算 ---------------- */
+  showGameOver(data) {
+    this.app.screens.showResult(data);
+    $('hint').classList.add('hidden');
+    clearTimeout(this.hintTimer);
+    this.refreshMeta();
+    if (data.rewards.rankUp) this.app.sound.play('rankup');
+    else this.app.sound.play(data.win ? 'win' : 'lose');
+  }
+
+  /* ---------------- 每帧刷新 HUD（只在数值变化时改 DOM） ---------------- */
+  tick() {
+    const app = this.app;
+    if (app.state === 'menu') return;
+    const g = app.game, c = this.cache, H = g.heroDef;
+    const ink = Math.floor(g.ink[0]);
+    if (ink !== c.ink) { c.ink = ink; $('ink').textContent = ink; }
+    // 「潜行」按钮亮起 = 选中的部队都在潜行
+    let sk = 0, ns = 0;
+    for (const s of g.selected) if (s.units.length) { ns++; if (s.sneak) sk++; }
+    const skState = ns && sk === ns ? 2 : sk ? 1 : 0;
+    if (skState !== c.sneak) { c.sneak = skState; $('btnSneak').classList.toggle('on', skState === 2); $('btnSneak').classList.toggle('part', skState === 1); }
+    const inc = '+' + g.income[0].toFixed(1) + '/秒';
+    if (inc !== c.inc) { c.inc = inc; $('income').textContent = inc; }
+    // 敌军的收入也亮出来：两边的墨水规则完全一样，一眼就能对上
+    const incF = '+' + g.income[1].toFixed(1) + '/秒';
+    if (incF !== c.incF) { c.incF = incF; $('foeIncome').textContent = incF; }
+    const t = Math.floor(g.time);
+    if (t !== c.t) {
+      c.t = t;
+      $('timer').textContent = String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0');
+      // 加时赛：计时变红
+      $('timer').classList.toggle('late', t >= ECON.suddenDeath);
+    }
+    // 城堡血条分两段：左边石灰色是外壳，右边本队颜色是本体（总血量 = 外壳 + 本体）
+    const seg = (b, idCore, idShell, idBar) => {
+      const total = b.maxShell + b.maxHp;
+      const fs = b.shellAlive ? Math.max(0, b.shell) / total : 0, fc = Math.max(0, b.hp) / total;
+      const key = fs.toFixed(3) + '|' + fc.toFixed(3);
+      if (key === c[idCore]) return;
+      c[idCore] = key;
+      $(idCore).style.left = (fs * 100).toFixed(1) + '%';
+      $(idCore).style.width = (fc * 100).toFixed(1) + '%';
+      $(idShell).style.width = (fs * 100).toFixed(1) + '%';
+      $(idBar).classList.toggle('broken', !b.shellAlive);
+    };
+    seg(g.world.bases[0], 'hpMe', 'shellMe', 'barMe');
+    seg(g.world.bases[1], 'hpFoe', 'shellFoe', 'barFoe');
+    const n = g.squadCount(0);
+    if (n !== c.n) { c.n = n; $('armyN').textContent = n; }
+
+    for (const type of UNIT_TYPES) {
+      const cd = g.cooldown[0][type], poor = g.ink[0] < UNITS[type].cost;
+      const key = cd > 0 ? 'c' + Math.ceil(cd) : poor ? 'p' : 'ok';
+      if (key === c[type]) continue;
+      c[type] = key;
+      const card = this.cards[type], el = card.el;
+      el.classList.toggle('poor', poor && cd <= 0);
+      card.cd.style.height = cd > 0 ? Math.min(100, cd / UNITS[type].cooldown * 100).toFixed(0) + '%' : '0%';
+      card.cd.textContent = cd > 0 ? Math.ceil(cd) : '';
+    }
+
+    // 英雄卡片
+    const h = g.hero;
+    let hs, cdFrac = 0, poor = false;
+    if (h && h.alive) hs = `Lv.${g.heroBattle.level} · 场上 ${Math.ceil(h.hp)}`;
+    else if (g.heroSpawned && g.heroDeadT > 0) { hs = `复活 ${Math.ceil(g.heroDeadT)}s`; cdFrac = g.heroDeadT / H.respawn; }
+    else if (g.heroSpawned) hs = '重新召唤';
+    else { hs = `召唤 ${H.cost}`; poor = g.ink[0] < H.cost; }
+    const hkey = hs + (poor ? 'p' : '');
+    if (hkey !== c.hero) {
+      c.hero = hkey;
+      $('heroState').textContent = hs;
+      $('heroLv').textContent = `Lv.${g.heroLevel}`;
+      $('heroCard').classList.toggle('onField', !!(h && h.alive));
+      $('heroCard').classList.toggle('poor', poor);
+      $('heroCd').style.height = (Math.min(1, cdFrac) * 100).toFixed(0) + '%';
+      $('heroCd').textContent = cdFrac > 0 ? Math.ceil(g.heroDeadT) : '';
+    }
+
+    // 技能
+    const heroOn = !!(h && h.alive);
+    for (const k of H.skills) {
+      const sk = this.skills[k];
+      if (!sk) continue; // 技能栏还没按这位英雄生成（换英雄的那一帧）
+      const S = SKILLS[k], cd = g.skills[k].cd, has = g.hasSkill(k);
+      const key = `${has ? 1 : 0}${heroOn ? 1 : 0}${Math.ceil(cd)}`;
+      if (key === c['sk_' + k]) continue;
+      c['sk_' + k] = key;
+      const el = sk.el;
+      el.classList.toggle('locked', !has);
+      el.classList.toggle('off', has && !heroOn);
+      el.classList.toggle('cool', cd > 0);
+      const max = g.skills[k].max || S.cd;
+      sk.cd.style.height = cd > 0 ? Math.min(100, cd / max * 100).toFixed(0) + '%' : '0%';
+      sk.cd.textContent = cd > 0 ? Math.ceil(cd) : '';
+      el.title = !has ? `${S.name}：还没解锁 —— 打开「英雄」页点亮它（需要英雄 ${HERO_UP[g.heroId][k].req} 级）` : `${S.name}（${S.key}）：${S.desc}`;
+    }
+
+    // 科技
+    for (const k of Object.keys(TECHS)) {
+      const lv = g.tech[0][k], maxed = lv >= TECHS[k].costs.length, cost = maxed ? 0 : TECHS[k].costs[lv];
+      const key = `${lv}${maxed ? 1 : g.ink[0] >= cost ? 1 : 0}`;
+      if (key === c['tc_' + k]) continue;
+      c['tc_' + k] = key;
+      const t = this.techs[k];
+      t.el.classList.toggle('maxed', maxed);
+      t.el.classList.toggle('poor', !maxed && g.ink[0] < cost);
+      t.lv.textContent = '●'.repeat(lv) + '○'.repeat(TECHS[k].costs.length - lv);
+      t.cost.textContent = maxed ? '满级' : cost;
+    }
+
+    // 小游戏按钮
+    const left = this.miniReadyAt - g.time;
+    const mkey = Math.ceil(Math.max(0, left));
+    if (mkey !== c.mini) {
+      c.mini = mkey;
+      const b = $('btnMini');
+      b.classList.toggle('ready', mkey === 0 && app.state === 'playing');
+      b.querySelector('span:not(.cd)').textContent = mkey === 0 ? '课间小游戏' : `小游戏 ${mkey}s`;
+    }
+  }
+}

@@ -1,0 +1,502 @@
+// 输入：镜头（轨道 / 缩放 / 平移）、点选、框选、下令、部署、英雄技能瞄准。
+import * as THREE from 'three';
+import { UNITS, UNIT_TYPES, UNIT_KEYS, TEAM, SKILLS, BASE, WORLD } from './config.js';
+
+const clamp = THREE.MathUtils.clamp;
+
+export class InputController {
+  // app: { renderer, camera, view, game, world, fx, sound, ui, tex, scene, state, time }
+  constructor(app) {
+    this.app = app;
+    this.el = app.renderer.domElement;
+    this.onResize(true);
+    // flip：联机的加入者从对面看战场（自己的城堡在下方），镜头整体转 180°
+    this.cam = { yaw: 0, pitch: 0.9, dist: this.homeDist(), tx: 0, tz: 4.5, dyaw: 0, dpitch: 0.9, ddist: this.homeDist(), dtx: 0, dtz: 4.5, flip: 0 };
+    this.menuMode = true;
+    this.placing = null; // 正在部署的兵种（'hero' = 英雄）
+    this.casting = null; // 正在瞄准的英雄技能
+    this.keys = new Set();
+    this.pointers = new Map();
+    this.drag = null;
+    this.pinch = null;
+    this.lastClick = { squad: null, t: 0 };
+    this.box = document.getElementById('selbox');
+    this.ray = new THREE.Raycaster();
+    this.ndc = new THREE.Vector2();
+    this.plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    this.hitV = new THREE.Vector3();
+    this.projV = new THREE.Vector3();
+    this.sphere = new THREE.Sphere();
+
+    // 跟着鼠标走的“幽灵圈”（部署 / 技能瞄准共用）
+    const geo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+    this.ghost = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: app.tex.ringSketch, transparent: true, depthWrite: false, color: '#3f7df2', opacity: 0.9 }));
+    this.ghost.position.y = 0.06;
+    this.ghost.renderOrder = 6;
+    this.ghost.visible = false;
+    app.scene.add(this.ghost);
+
+    this.bind();
+  }
+
+  // 纸变高了（44 → 52），镜头跟着拉远一点，开局还是能看到整张纸
+  // 窗口还没有尺寸时（0×0）宽高比是 NaN，按 1.65 算，免得镜头距离变成 NaN 之后再也回不来
+  aspect() { return window.innerWidth / window.innerHeight || 1.65; }
+  homeDist() { return 54 * (WORLD.paperH / 44) * 0.94 * Math.max(1, 1.65 / this.aspect()); }
+
+  onResize(init = false) {
+    this.fit = Math.max(1, 1.65 / this.aspect());
+    if (init || this.menuMode) return;
+    // 窗口变窄时保证战场还能装下
+    this.cam.ddist = Math.max(this.cam.ddist, this.homeDist());
+  }
+
+  startGame() {
+    this.menuMode = false;
+    Object.assign(this.cam, { dyaw: 0, dpitch: 0.9, ddist: this.homeDist(), dtx: 0, dtz: 4.5 });
+    this.keys.clear();
+    this.stopPlacement();
+    this.stopCast();
+  }
+
+  bind() {
+    const el = this.el;
+    el.addEventListener('contextmenu', e => e.preventDefault());
+    el.addEventListener('pointerdown', e => this.onDown(e));
+    el.addEventListener('pointermove', e => this.onMove(e));
+    el.addEventListener('pointerup', e => this.onUp(e, false));
+    el.addEventListener('pointercancel', e => this.onUp(e, true));
+    el.addEventListener('wheel', e => this.onWheel(e), { passive: false });
+    window.addEventListener('keydown', e => this.onKey(e, true));
+    window.addEventListener('keyup', e => this.onKey(e, false));
+    window.addEventListener('blur', () => this.keys.clear());
+  }
+
+  /* ---------------- 指针 ---------------- */
+  onDown(e) {
+    this.app.sound.unlock();
+    try { this.el.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (this.pointers.size === 2) {
+      // 触屏双指：缩放 + 转视角
+      const [a, b] = [...this.pointers.values()];
+      this.pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, dist: this.cam.ddist };
+      this.drag = null;
+      this.hideBox();
+      return;
+    }
+    const playing = this.app.state === 'playing';
+    if (e.button === 2 || e.button === 1) {
+      this.drag = playing || this.app.state === 'paused'
+        ? { mode: 'orbit', x0: e.clientX, y0: e.clientY, lx: e.clientX, ly: e.clientY, moved: false, button: e.button }
+        : null;
+    } else if (e.button === 0 && playing) {
+      this.drag = { mode: 'maybe', x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY, shift: e.shiftKey, button: 0 };
+    } else this.drag = null;
+  }
+
+  onMove(e) {
+    const p = this.pointers.get(e.pointerId);
+    if (p) { p.x = e.clientX; p.y = e.clientY; }
+    if (this.pinch && this.pointers.size >= 2) {
+      const [a, b] = [...this.pointers.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+      this.cam.ddist = clamp(this.pinch.dist * this.pinch.d / Math.max(20, d), 24, 110);
+      this.cam.dyaw = clamp(this.cam.dyaw - (mx - this.pinch.mx) * 0.004, -1.3, 1.3);
+      this.cam.dpitch = clamp(this.cam.dpitch + (my - this.pinch.my) * 0.004, 0.6, 1.15);
+      this.pinch.mx = mx;
+      this.pinch.my = my;
+      return;
+    }
+    if (!this.drag) {
+      if (this.placing || this.casting) this.updateGhost(e.clientX, e.clientY);
+      return;
+    }
+    const d = this.drag;
+    const dist = Math.hypot(e.clientX - d.x0, e.clientY - d.y0);
+    if (d.mode === 'orbit') {
+      const dx = e.clientX - d.lx, dy = e.clientY - d.ly;
+      d.lx = e.clientX;
+      d.ly = e.clientY;
+      if (dist > 4) d.moved = true;
+      if (d.moved) {
+        this.cam.dyaw = clamp(this.cam.dyaw - dx * 0.005, -1.3, 1.3);
+        this.cam.dpitch = clamp(this.cam.dpitch + dy * 0.004, 0.6, 1.15);
+      }
+      return;
+    }
+    if (d.mode === 'maybe') {
+      if (dist < 8) return;
+      d.mode = 'box';
+      d.shift = e.shiftKey;
+    }
+    d.x1 = e.clientX;
+    d.y1 = e.clientY;
+    this.drawBox(d);
+  }
+
+  onUp(e, cancelled) {
+    this.pointers.delete(e.pointerId);
+    if (this.pinch) {
+      if (this.pointers.size < 2) this.pinch = null;
+      this.drag = null;
+      this.hideBox();
+      return;
+    }
+    const d = this.drag;
+    this.drag = null;
+    if (!d) return;
+    if (d.mode === 'box') {
+      this.hideBox();
+      if (!cancelled) this.finishBox(d);
+      return;
+    }
+    if (cancelled) return;
+    if (d.mode === 'orbit') {
+      // 右键没拖动 = 下命令
+      if (!d.moved && d.button === 2 && this.app.state === 'playing') this.orderAt(e.clientX, e.clientY);
+      return;
+    }
+    if (this.app.state === 'playing') this.clickAt(e.clientX, e.clientY, e.shiftKey);
+  }
+
+  onWheel(e) {
+    e.preventDefault();
+    const dir = Math.sign(e.deltaY) || 1;
+    this.cam.ddist = clamp(this.cam.ddist * (dir > 0 ? 1.09 : 0.92), 24, 110);
+  }
+
+  drawBox(d) {
+    const b = this.box;
+    b.style.left = Math.min(d.x0, d.x1) + 'px';
+    b.style.top = Math.min(d.y0, d.y1) + 'px';
+    b.style.width = Math.abs(d.x1 - d.x0) + 'px';
+    b.style.height = Math.abs(d.y1 - d.y0) + 'px';
+    b.style.display = 'block';
+  }
+  hideBox() { this.box.style.display = 'none'; }
+
+  finishBox(d) {
+    const r = this.el.getBoundingClientRect();
+    const x0 = Math.min(d.x0, d.x1), x1 = Math.max(d.x0, d.x1), y0 = Math.min(d.y0, d.y1), y1 = Math.max(d.y0, d.y1);
+    const g = this.app.game, cam = this.app.camera, v = this.projV;
+    const hit = [];
+    for (const s of g.squads) {
+      if (s.team !== TEAM.PLAYER) continue;
+      const inside = s.units.some(u => {
+        v.set(u.x, 0.9, u.z).project(cam);
+        const sx = (v.x + 1) / 2 * r.width + r.left, sy = (1 - v.y) / 2 * r.height + r.top;
+        return sx >= x0 && sx <= x1 && sy >= y0 && sy <= y1;
+      });
+      if (inside) hit.push(s);
+    }
+    if (hit.length) {
+      g.select(hit, d.shift);
+      this.app.sound.play('select');
+    } else if (!d.shift) g.deselect();
+  }
+
+  /* ---------------- 拾取 ---------------- */
+  pick(cx, cy) {
+    const r = this.el.getBoundingClientRect();
+    this.ndc.set(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
+    this.ray.setFromCamera(this.ndc, this.app.camera);
+    const ray = this.ray.ray;
+    const out = { ground: null, unit: null, base: null };
+    if (ray.intersectPlane(this.plane, this.hitV)) out.ground = { x: this.hitV.x, z: this.hitV.z };
+    let best = Infinity;
+    for (const u of this.app.game.units) {
+      if (!u.alive) continue;
+      const big = u.type === 'tank' || u.type === 'catapult';
+      this.sphere.center.set(u.x, big ? 0.7 : u.isHero ? 1.2 : 0.95, u.z);
+      this.sphere.radius = big ? 1.5 : u.isHero ? 1.2 : 0.95;
+      if (!ray.intersectsSphere(this.sphere)) continue;
+      const dd = ray.distanceSqToPoint(this.sphere.center);
+      if (dd < best) { best = dd; out.unit = u; }
+    }
+    if (!out.unit) {
+      for (const b of this.app.world.bases) {
+        if (b.alive && this.rayHitsBase(ray, b)) { out.base = b; break; }
+      }
+    }
+    return out;
+  }
+
+  // 射线有没有穿过城堡。城堡又高又大（带角的塔楼、屋顶、旗子），只拿中心的一个小球来判定不够：
+  // 点到屋顶时射线会穿过城堡、落在它“后面”的地上，结果被当成一次移动命令。
+  // 这里沿着射线取一圈采样点，只要有一点落在城堡的“圆柱”里（半径 = 城堡半径 + 0.6，高 7.5），就算点中了城堡。
+  rayHitsBase(ray, b) {
+    const r = BASE.radius + 0.6, o = ray.origin, d = ray.direction;
+    for (let t = 2; t < 160; t += 0.4) {
+      const y = o.y + d.y * t;
+      if (y < -0.2) break;
+      if (y > 7.5) continue;
+      const dx = o.x + d.x * t - b.x, dz = o.z + d.z * t - b.z;
+      if (dx * dx + dz * dz < r * r) return true;
+    }
+    return false;
+  }
+
+  /* ---------------- 选择与命令 ---------------- */
+  clickAt(cx, cy, shift) {
+    if (this.casting) {
+      const pick = this.pick(cx, cy);
+      const type = this.casting;
+      this.stopCast();
+      if (pick.ground && this.app.game.castHero(type, pick.ground.x, pick.ground.z)) this.app.ui.afterCast(type);
+      return;
+    }
+    if (this.placing) { this.tryPlace(cx, cy, shift); return; }
+    const pick = this.pick(cx, cy);
+    const g = this.app.game;
+    if (pick.unit && pick.unit.team === TEAM.PLAYER) {
+      const s = pick.unit.squad;
+      const now = performance.now();
+      const dbl = this.lastClick.squad === s && now - this.lastClick.t < 380;
+      this.lastClick = { squad: dbl ? null : s, t: now };
+      if (dbl) g.select(g.squads.filter(o => o.team === TEAM.PLAYER && o.type === s.type));
+      else g.select([s], shift);
+      this.app.sound.play('select');
+      return;
+    }
+    if (g.selected.size) this.issueOrder(pick);
+  }
+
+  orderAt(cx, cy) {
+    if (this.casting) { this.stopCast(); return; }
+    if (this.placing) { this.stopPlacement(); return; }
+    const g = this.app.game;
+    if (!g.selected.size) return;
+    this.issueOrder(this.pick(cx, cy));
+  }
+
+  // 潜行开关（快捷键 T / 右侧按钮）：对选中的部队生效
+  toggleSneak() {
+    if (this.app.state !== 'playing') return;
+    const g = this.app.game;
+    const list = [...g.selected].filter(s => s.units.length);
+    if (!list.length) { this.app.ui.toast('先选中要潜行的部队', 'warn'); return; }
+    g.toggleSneak(list);
+  }
+
+  issueOrder(pick) {
+    const g = this.app.game, fx = this.app.fx;
+    const list = [...g.selected];
+    if (!list.length) return;
+    const foe = pick.unit && pick.unit.team !== TEAM.PLAYER ? pick.unit : null;
+    const foeBase = pick.base && pick.base.team !== TEAM.PLAYER ? pick.base : null;
+    if (foe) {
+      g.orderAttack(list, foe);
+      fx.marker(foe.x, foe.z, '#ee574c', { follow: foe, r: foe.type === 'tank' || foe.type === 'catapult' ? 1.7 : 1.0, dur: 1.2, tex: 'ringSketch' });
+    } else if (foeBase) {
+      g.orderAttack(list, foeBase);
+      fx.marker(foeBase.x, foeBase.z, '#ee574c', { r: 4.6, dur: 1.2, tex: 'ringSketch' });
+    } else if (pick.base && pick.base.team === TEAM.PLAYER) {
+      // 右键自己的城堡 = 进驻：部队从正面的门洞走进院子。外壳没破时城里的部队打不到
+      g.orderGarrison(list, pick.base);
+      list.slice(0, 5).forEach((s, i) => fx.marker(s.dest.x, s.dest.z, '#3f7df2', { r: 1.0, dur: 1.1 + i * 0.05 }));
+      const shellUp = pick.base.shellAlive;
+      fx.ring(pick.base.x, pick.base.z, 4.6, '#3f7df2', 0.7);
+      this.app.ui.toast(shellUp ? '进驻城堡：外壳没破时，城里的部队打不到' : '进驻城堡：外壳已经破了，城里的部队会暴露', 'me', 2600);
+    } else if (pick.ground) {
+      g.orderMove(list, pick.ground.x, pick.ground.z);
+      // 标记画在部队真正会去的位置：点到了边框外或障碍物里时，终点会被挪到最近的可行走点
+      list.slice(0, 5).forEach((s, i) => fx.marker(s.dest.x, s.dest.z, '#3f7df2', { r: 1.0, dur: 1.1 + i * 0.05 }));
+    } else return;
+    this.app.sound.play('order');
+    if (!g.firstOrder) { g.firstOrder = true; g.emit('firstOrder'); }
+  }
+
+  selectAll() {
+    const g = this.app.game;
+    const mine = g.squads.filter(s => s.team === TEAM.PLAYER);
+    if (!mine.length) return;
+    g.select(mine);
+    this.app.sound.play('select');
+  }
+
+  /* ---------------- 部署 ---------------- */
+  startPlacement(type) {
+    const app = this.app, g = app.game;
+    if (app.state !== 'playing') return;
+    if (type === 'hero') {
+      // 英雄已经在场上：点卡片 = 选中英雄
+      if (g.hero && g.hero.alive) { g.select([g.hero.squad]); app.sound.play('select'); return; }
+      if (!g.canSummonHero()) { app.ui.toast(g.heroSpawned ? '英雄正在复活，稍等一下' : `召唤${g.heroDef.name}需要 ${g.heroDef.cost} 墨水`, 'warn'); app.sound.play('error'); return; }
+    } else {
+      if (this.placing === type) { this.stopPlacement(); return; }
+      if (!g.canBuy(TEAM.PLAYER, type)) {
+        const why = g.cooldown[TEAM.PLAYER][type] > 0 ? '这一队还在画，稍等一下' : '墨水不够';
+        app.ui.toast(why, 'warn');
+        app.sound.play('error');
+        return;
+      }
+    }
+    this.stopCast();
+    this.placing = type;
+    this.ghost.visible = true;
+    const r = type === 'hero' ? 1.0 : type === 'tank' || type === 'catapult' ? 1.7 : type === 'cavalry' ? 1.8 : 2.0;
+    this.ghost.scale.set(r * 2.19, 1, r * 2.19);
+    this.ghost.position.set(0, -5, 0);
+    this.ghost.material.color.set('#3f7df2');
+    app.world.setDeployZones(g.deployZones(TEAM.PLAYER));
+    app.ui.setPlacing(type);
+    app.sound.play('click');
+  }
+
+  stopPlacement() {
+    const was = this.placing || this.ghost.visible;
+    this.placing = null;
+    if (!this.casting) this.ghost.visible = false;
+    this.app.world.setDeployZones(null);
+    this.app.ui.setPlacing(null);
+    return was;
+  }
+
+  updateGhost(cx, cy) {
+    const pick = this.pick(cx, cy);
+    if (!pick.ground) return;
+    this.ghost.position.set(pick.ground.x, 0.06, pick.ground.z);
+    if (this.casting) { this.ghost.material.color.set('#f6c445'); return; }
+    const ok = this.app.game.canDeploy(TEAM.PLAYER, pick.ground.x, pick.ground.z);
+    this.ghost.material.color.set(ok ? '#3f7df2' : '#ee574c');
+    this.ghostOk = ok;
+  }
+
+  tryPlace(cx, cy, shift) {
+    const pick = this.pick(cx, cy);
+    if (!pick.ground) return;
+    const app = this.app, g = app.game;
+    if (!g.canDeploy(TEAM.PLAYER, pick.ground.x, pick.ground.z)) {
+      app.sound.play('error');
+      app.ui.toast('只能画在蓝色虚线圈里', 'warn');
+      return;
+    }
+    if (this.placing === 'hero') {
+      const h = g.spawnHero(TEAM.PLAYER, pick.ground.x, pick.ground.z);
+      if (h) g.select([h.squad]);
+      this.stopPlacement();
+      return;
+    }
+    const s = g.spawnSquad(TEAM.PLAYER, this.placing, pick.ground.x, pick.ground.z);
+    if (!s) { if (g.mirror) this.stopPlacement(); return; } // 联机的加入者：指令已经发出去了，等房主把人画出来
+    g.select([s]);
+    // 按住 Shift 可以连续部署
+    if (!(shift && g.canBuy(TEAM.PLAYER, this.placing))) this.stopPlacement();
+    else this.updateGhost(cx, cy);
+  }
+
+  /* ---------------- 英雄技能瞄准 ---------------- */
+  startCast(type) {
+    const app = this.app, g = app.game, S = SKILLS[type];
+    if (app.state === 'playing' && !g.hasSkill(type)) { app.ui.toast(`${S.name}还没解锁：打开「英雄」页给它点亮（需要英雄 3 级）`, 'warn'); return; }
+    if (app.state !== 'playing' || !g.hero || !g.hero.alive) { app.ui.toast(`${g.heroDef.name}不在场上，先召唤英雄（按 5）`, 'warn'); app.sound.play('error'); return; }
+    if (g.skills[type].cd > 0) { app.sound.play('error'); return; }
+    if (this.casting === type) { this.stopCast(); return; }
+    this.stopPlacement();
+    this.casting = type;
+    this.ghost.visible = true;
+    this.ghost.scale.set(S.r * 2.19, 1, S.r * 2.19);
+    this.ghost.position.set(0, -5, 0);
+    this.ghost.material.color.set('#f6c445');
+    app.ui.setCasting(type);
+    app.sound.play('click');
+  }
+
+  stopCast() {
+    const was = this.casting;
+    this.casting = null;
+    if (!this.placing) this.ghost.visible = false;
+    this.app.ui.setCasting(null);
+    return was;
+  }
+
+  /* ---------------- 键盘 ---------------- */
+  onKey(e, down) {
+    const tag = e.target && e.target.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    const k = e.key.toLowerCase();
+    if (down) {
+      if (k === ' ' || k.startsWith('arrow')) e.preventDefault();
+      if (e.repeat) return;
+      // 刚点过卡片/按钮时它还握着焦点，空格会把它再“点”一次 —— 先放开焦点
+      if (k === ' ' || k === 'escape' || '12345678'.includes(k)) {
+        const el = document.activeElement;
+        if (el && el !== document.body && el.blur) el.blur();
+      }
+      if (UNIT_KEYS.includes(k)) { this.startPlacement(UNIT_TYPES[UNIT_KEYS.indexOf(k)]); return; }
+      switch (k) {
+        case '5': this.startPlacement('hero'); return;
+        case 'q': this.startCast(this.app.game.heroDef.skills[0]); return;
+        case 'e': this.startCast(this.app.game.heroDef.skills[1]); return;
+        case 'r': this.startCast(this.app.game.heroDef.skills[2]); return;
+        case 'escape': this.app.ui.escape(); return;
+        case ' ': case 'p': this.app.ui.togglePause(); return;
+        case 'h': case '?': this.app.ui.toggleHelp(); return;
+        case 't': this.toggleSneak(); return;
+        case 'o': this.app.ui.openHeroes(); return;
+        case 'm': this.app.ui.toggleSound(); return;
+        case 'n': this.app.ui.toggleMusic(); return;
+        case 'g': this.app.ui.startMiniGame(); return;
+        case 'f': Object.assign(this.cam, { dtx: 0, dtz: this.cam.flip ? -4.5 : 4.5, dyaw: 0 }); return;
+        case 'z': this.cam.dyaw = clamp(this.cam.dyaw + 0.4, -1.3, 1.3); return;
+        case 'x': this.cam.dyaw = clamp(this.cam.dyaw - 0.4, -1.3, 1.3); return;
+        case '+': case '=': this.cam.ddist = clamp(this.cam.ddist * 0.85, 24, 110); return;
+        case '-': case '_': this.cam.ddist = clamp(this.cam.ddist * 1.18, 24, 110); return;
+        case 'a':
+          if (e.ctrlKey || e.metaKey) { e.preventDefault(); this.selectAll(); return; }
+          break;
+      }
+      this.keys.add(k);
+    } else this.keys.delete(k);
+  }
+
+  /* ---------------- 每帧：镜头 ---------------- */
+  update(dt) {
+    const c = this.cam, app = this.app;
+    if (this.menuMode) {
+      c.dyaw = Math.sin(app.time * 0.18) * 0.3;
+      c.dpitch = 0.86;
+      c.ddist = 57 * (WORLD.paperH / 44) * 0.94 * this.fit;
+      c.dtx = 0;
+      c.dtz = 3;
+    }
+    // WASD / 方向键平移
+    let fx = 0, fz = 0;
+    const K = this.keys;
+    if (K.has('w') || K.has('arrowup')) fz += 1;
+    if (K.has('s') || K.has('arrowdown')) fz -= 1;
+    if (K.has('d') || K.has('arrowright')) fx += 1;
+    if (K.has('a') || K.has('arrowleft')) fx -= 1;
+    if ((fx || fz) && app.state === 'playing') {
+      const yaw = c.dyaw + c.flip, sp = 26 * dt; // 平移按镜头朝向来
+      c.dtx = clamp(c.dtx + (-Math.sin(yaw) * fz + Math.cos(yaw) * fx) * sp, -16, 16);
+      c.dtz = clamp(c.dtz + (-Math.cos(yaw) * fz - Math.sin(yaw) * fx) * sp, -16, 17);
+    }
+    const k = 1 - Math.exp(-dt * 9);
+    if (!isFinite(c.dist)) c.dist = c.ddist;
+    c.yaw += (c.dyaw - c.yaw) * k;
+    c.pitch += (c.dpitch - c.pitch) * k;
+    c.dist += (c.ddist - c.dist) * k;
+    c.tx += (c.dtx - c.tx) * k;
+    c.tz += (c.dtz - c.tz) * k;
+
+    const cp = Math.cos(c.pitch), cam = app.camera, yaw = c.yaw + c.flip;
+    cam.position.set(c.tx + Math.sin(yaw) * cp * c.dist, Math.sin(c.pitch) * c.dist, c.tz + Math.cos(yaw) * cp * c.dist);
+    const sh = app.fx.shakeAmp;
+    if (sh > 0) {
+      cam.position.x += (Math.random() - 0.5) * sh;
+      cam.position.y += (Math.random() - 0.5) * sh;
+      cam.position.z += (Math.random() - 0.5) * sh;
+    }
+    cam.lookAt(c.tx, 0, c.tz);
+
+    // 逻辑层需要的视角信息：单位始终正对镜头，左右朝向按屏幕方向判断
+    const v = app.view;
+    v.pos.copy(cam.position);
+    v.rightX = Math.cos(yaw);
+    v.rightZ = -Math.sin(yaw);
+    // 俯视会把直立的纸片压扁，这里把高度补回来
+    v.stretch = clamp(0.92 / cp, 1, 1.8);
+  }
+}
