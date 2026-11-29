@@ -11,6 +11,7 @@ import { InputController, HOME_Z } from './input.js';
 import { UI } from './ui.js';
 import { Screens } from './screens.js';
 import { Mp } from './mp.js';
+import { AutoPilot } from './auto.js';
 import { UnitRenderer, UnitLayers } from './units.js';
 import { DIFFICULTY, THEMES, HERO_GROW, DEFAULT_DECK, validDeck, randomDeck, aiParamsForRank } from './config.js';
 import { loadSave, writeSave, freshSave, rankOf, heroLevel } from './save.js';
@@ -131,6 +132,8 @@ function boot() {
     app.setTheme(ui.diff);
     app.state = 'playing';
     app.input.startGame();
+    // 自动指挥：触屏默认开着（占瓶），用鼠标的默认手动
+    ui.setAuto(touchDevice ? 'capture' : 'manual', true);
     app.input.cam.flip = app.world.mirror ? Math.PI : 0;
     if (app.world.mirror) app.input.cam.dtz = -HOME_Z; // 镜头一开始稍微偏向对面
     // 联机对局不能暂停、没有课间小游戏
@@ -208,6 +211,7 @@ function boot() {
     setTimeout(() => ui.showGameOver({ win, rewards }), 2000);
   };
 
+  app.auto = new AutoPilot(app);
   app.input = new InputController(app);
   const ui = app.ui = new UI(app);
   const uiOn = game.on;
@@ -257,6 +261,7 @@ function boot() {
       // 联机：房主这边推进模拟并发快照，加入者那边只把战场追上快照；都不用电脑指挥官
       if (app.mp && app.mp.active) app.mp.update(dt);
       else { game.update(dt); app.ai.update(dt); }
+      app.auto.update(dt);
     }
     if (app.state === 'minigame' && ui.mgCtl) ui.mgCtl.update(dt);
     // 暂停和小游戏期间，战场画面保持不动

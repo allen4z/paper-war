@@ -12,7 +12,7 @@ const $ = id => document.getElementById(id);
 const HINTS = [
   null,
   '<b>① 画一支部队</b>：点下面的兵种卡片，再在城堡周围的蓝色虚线圈里点一下（快捷键 1～4、6～8，按 5 召唤英雄）',
-  '<b>② 指挥部队</b>：左键点选，右键点地面移动、点敌人进攻（右键点没有敌人的空地 = 撤下来，路上不接战）；空地上拖动可以框选。选中部队按 <b>T</b> 潜行，摸到敌人身边再右键偷袭（第一击伤害翻倍）',
+  '<b>② 指挥部队</b>：下面「部队」一栏让部队自己去<b>占瓶 / 进攻 / 回防</b>，不用一个个点。想自己来：点选部队，再点地面移动、点敌人进攻（点没有敌人的空地 = 撤）',
   '<b>③ 抢墨水瓶</b>：让部队站进地图中间的虚线圈，收入 +1.6/秒，之后还能在瓶子旁边直接出兵。抢对手的瓶子还能缴获里面攒的墨水',
   '<b>④ 英雄和小游戏</b>：选中英雄后按 Q / E / R 放技能（按 O 看英雄页）；空闲时点「课间小游戏」（G）赚墨水、练英雄',
   '<b>⑤ 拆掉红色城堡就赢了</b>：剑士克弓手和骑兵，弓手克坦克，坦克克剑士和盾兵，盾兵克弓手和骑兵，投石车专拆城堡。赢了军衔会升，对手也会更强',
@@ -156,6 +156,8 @@ export class UI {
     on('btnHelp', () => this.toggleHelp());
     on('mgBtn', () => this.closeMiniGame());
     // 暂停时点一下屏幕就继续（手机上没有空格键；切到别的应用再回来会自动暂停）
+    // 自动指挥的四个按钮
+    $('autoBar').addEventListener('click', e => { const b = e.target.closest('[data-auto]'); if (b) { this.app.sound.play('click'); this.setAuto(b.dataset.auto); } });
     $('paused').addEventListener('click', () => { if (this.app.state === 'paused') this.togglePause(); });
   }
 
@@ -185,6 +187,21 @@ export class UI {
         break;
       case 'heroLevel': this.toast(`${H.name}升到 ${data.level} 级！生命回复，攻击更高`, 'me'); break;
     }
+  }
+
+  // 自动指挥：换方针（quiet = 开局时悄悄设好，不弹提示）
+  setAuto(mode, quiet = false) {
+    const auto = this.app.auto;
+    auto.setMode(mode);
+    for (const b of $('autoBar').querySelectorAll('[data-auto]')) b.classList.toggle('on', b.dataset.auto === auto.mode);
+    if (quiet) return;
+    this.toast({
+      capture: '占瓶：部队自己分头去占墨水瓶，占完了守在最前面的瓶子旁边',
+      attack: '进攻：全军直奔敌方城堡',
+      defend: '回防：全军回到自己城堡门口',
+      manual: '手动：部队不再自己行动，全靠你选中再点',
+    }[auto.mode], 'me', 2600);
+    this.updateSelection();
   }
 
   hint(step) {
@@ -266,12 +283,13 @@ export class UI {
       const a = agg[key] || (agg[key] = { n: 0, hp: 0, max: 0, squads: 0, T: u0.T, isHero: u0.isHero, sneak: 0 });
       a.squads++;
       if (s.sneak) a.sneak++;
+      if (s.auto === false) a.manual = 1;
       for (const u of s.units) { a.n++; a.hp += Math.max(0, u.hp); a.max += u.maxHp; }
     }
     box.innerHTML = '<button type="button" class="selx" id="selX" title="取消选择（Esc）">✕</button>' + Object.keys(agg).map(key => {
       const a = agg[key], U = a.T;
       const name = a.isHero ? `Lv.${g.heroBattle.level}` : `×${a.squads} 队`;
-      const tag = a.sneak ? `<em class="tag${a.sneak < a.squads ? ' part' : ''}">潜行</em>` : '';
+      const tag = (a.sneak ? `<em class="tag${a.sneak < a.squads ? ' part' : ''}">潜行</em>` : '') + (a.manual && this.app.auto.mode !== 'manual' ? '<em class="tag part" title="你亲手下过命令，它不再听自动指挥；再点一次下面的方针按钮就收回去">手动接管</em>' : '');
       return `<div class="selrow"><img src="${this.portrait(key)}" alt=""><div><b>${U.squadName || U.name}</b> ${name}${tag}<span>${a.n} 个单位${a.isHero ? ' · ' + U.hint : ''}</span>${a.isHero ? '' : `<div class="crs">${this.counterHTML(key)}</div>`}<div class="hpbar"><i style="width:${(a.hp / a.max * 100).toFixed(0)}%"></i></div></div></div>`;
     }).join('');
   }

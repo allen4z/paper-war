@@ -79,6 +79,7 @@ export class InputController {
     this.app.sound.unlock();
     try { this.el.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
     this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    this.touchPick = e.pointerType === 'touch';
     if (this.pointers.size === 2) {
       // 触屏双指：缩放 + 转视角
       const [a, b] = [...this.pointers.values()];
@@ -226,7 +227,7 @@ export class InputController {
       if (!u.alive) continue;
       const big = u.type === 'tank' || u.type === 'catapult';
       this.sphere.center.set(u.x, (big ? 0.7 : u.isHero ? 1.2 : 0.95) + (u.T.fly ? 2.3 : 0), u.z);
-      this.sphere.radius = big ? 1.5 : u.isHero ? 1.2 : 0.95;
+      this.sphere.radius = (big ? 1.5 : u.isHero ? 1.2 : 0.95) * (this.touchPick ? 1.7 : 1); // 手指比鼠标粗：触屏上好点一些
       if (!ray.intersectsSphere(this.sphere)) continue;
       const dd = ray.distanceSqToPoint(this.sphere.center);
       if (dd < best) { best = dd; out.unit = u; }
@@ -320,6 +321,8 @@ export class InputController {
       // 标记画在部队真正会去的位置：点到了边框外或障碍物里时，终点会被挪到最近的可行走点
       list.slice(0, 5).forEach((s, i) => fx.marker(s.dest.x, s.dest.z, '#3f7df2', { r: 1.0, dur: 1.1 + i * 0.05 }));
     } else return;
+    this.app.auto.release(list); // 亲手下了命令：这几支部队不再听自动指挥
+    this.app.ui.updateSelection();
     this.app.sound.play('order');
     if (!g.firstOrder) { g.firstOrder = true; g.emit('firstOrder'); }
   }
