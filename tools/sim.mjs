@@ -6,6 +6,7 @@
 //   node tools/sim.mjs heroes [每组几场]          每位英雄轮流对其他英雄，看英雄强弱
 //   node tools/sim.mjs units [每组几场]           蓝方偏科多出某个兵种，对标准出兵，看哪个兵种过强 / 过弱
 //   node tools/sim.mjs ladder [每格几场]        电脑玩家打单机三个难度 × 三档军衔，看难度曲线
+//   node tools/sim.mjs herovs [每格几场]        一位英雄对 INK（默认 220）墨水的兵 —— 看小兵打不打得动英雄
 //   node tools/sim.mjs snowball [每图几场]      90 秒时收入领先的一方最后赢了多少 —— 看先占营地是不是就赢定了
 //   node tools/sim.mjs maps [每图几场]            每张地图蓝红胜率（应该接近 50%）和平均时长
 //   node tools/sim.mjs check                      冒烟检查：每张地图、每位英雄都能把一局打完，不报错
@@ -171,6 +172,30 @@ if (mode === 'duel') {
       }
       console.log(`${DIFFICULTY[dk].name} · 军衔 ${String(tier).padStart(2)} 级  玩家方胜率 ${pct(w / Math.max(1, g))}（${w}/${g}）  平均 ${(time / n / 60).toFixed(1)} 分钟`);
     }
+  }
+} else if (mode === 'herovs') {
+  // 小兵打英雄：一位 1 级、没点天赋的英雄（会放技能）对 INK 墨水的某个兵种，看英雄赢了几成、赢的时候还剩多少血
+  const n = N || 10, ink = +(process.env.INK || 220);
+  console.log(`英雄（1 级、没有天赋、召唤价 110～120）对 ${ink} 墨水的兵，每格 ${n} 场。格子里：英雄胜率 / 赢的时候平均剩余生命`);
+  console.log('           ' + UNIT_TYPES.filter(k => k !== 'medic').map(k => UNITS[k].name.padStart(8)).join(''));
+  for (const h of HERO_IDS) {
+    const row = UNIT_TYPES.filter(k => k !== 'medic').map(k => {
+      let w = 0, hp = 0;
+      for (let i = 0; i < n; i++) {
+        game.reset({ map: 'arena', heroId: h, heroUp: {}, heroLevel: 1 });
+        game.ink[0] = 999;
+        const hero = game.spawnHero(0, 0, 6);
+        const cnt = Math.max(1, Math.round(ink / UNITS[k].cost)), foes = [];
+        for (let j = 0; j < cnt; j++) foes.push(game.summon(1, k, UNITS[k].count, (j - (cnt - 1) / 2) * 3.4, -6));
+        game.orderMove(foes, 0, 4, true);
+        game.orderMove([hero.squad], 0, 1, true);
+        const c = new Commander(game, { hero: false }, 0);
+        while (game.time < 90 && hero.alive && game.units.some(u => u.team === 1)) { game.update(DT); if (Math.round(game.time / DT) % 15 === 0) c.heroSkills(); }
+        if (hero.alive) { w++; hp += hero.hp / hero.maxHp; }
+      }
+      return `${pct(w / n)}/${w ? pct(hp / w) : '  - '}`.padStart(9);
+    });
+    console.log(HEROES[h].name.padEnd(5, '　') + row.join(''));
   }
 } else if (mode === 'snowball') {
   // 滚雪球有多严重：90 秒时收入领先的一方，最后赢了多少（50% = 领先没用，100% = 先占营地就赢定了）

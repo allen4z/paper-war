@@ -92,7 +92,7 @@ export const HEROES = {
   knight: {
     key: 'knight', name: '铅笔骑士', title: '横扫千军', role: '近战 · 范围伤害', color: '#3f7df2',
     cost: 110, strength: 10, count: 1, // 首次召唤要花墨水，阵亡后复活免费
-    hp: 490, dmg: 28, atkInterval: 0.95, atkAnim: 0.5, hitAt: 0.5,
+    hp: 540, dmg: 28, atkInterval: 0.95, atkAnim: 0.5, hitAt: 0.5,
     range: 1.7, cleave: 1.8, cleaveMul: 0.32, speed: 4.0, radius: 0.62, acquire: 6.5, spacing: 0, respawn: 36,
     skills: ['erase', 'dash', 'staple'], talents: ['atk', 'hp', 'erase', 'dash', 'aura', 'reborn', 'staple'],
     passive: '横扫：普攻同时命中身前的其他敌人（38% 伤害）',
@@ -112,7 +112,7 @@ export const HEROES = {
   tape: {
     key: 'tape', name: '胶带盾卫', title: '纹丝不动', role: '重甲 · 护盾', color: '#7f8a99',
     cost: 120, strength: 10, count: 1,
-    hp: 1150, dmg: 23, atkInterval: 1.2, atkAnim: 0.5, hitAt: 0.5,
+    hp: 1000, dmg: 23, atkInterval: 1.2, atkAnim: 0.5, hitAt: 0.5,
     range: 1.6, cleave: 1.7, cleaveMul: 0.5, speed: 3.2, radius: 0.72, acquire: 6.5, spacing: 0, respawn: 38,
     skills: ['shield', 'glue', 'fortress'], talents: ['atk', 'hp', 'shield', 'glue', 'guard', 'reborn', 'fortress'],
     passive: '重甲：生命值最高的英雄，攻击很低',
@@ -132,7 +132,7 @@ export const HEROES = {
   compass: {
     key: 'compass', name: '圆规游侠', title: '一针见血', role: '近战 · 单体爆发', color: '#8e6fd8',
     cost: 110, strength: 9, count: 1,
-    hp: 430, dmg: 31, atkInterval: 0.8, atkAnim: 0.42, hitAt: 0.5,
+    hp: 470, dmg: 31, atkInterval: 0.8, atkAnim: 0.42, hitAt: 0.5,
     range: 1.6, cleave: 1.5, cleaveMul: 0.2, crit: 3, critMul: 2.0, speed: 4.6, radius: 0.55, acquire: 7, spacing: 0, respawn: 34,
     skills: ['spin', 'lunge', 'rings'], talents: ['atk', 'hp', 'spin', 'lunge', 'crit', 'reborn', 'rings'],
     passive: '针尖：每第 3 次普攻必定暴击（200% 伤害）；跑得最快的英雄',
@@ -239,14 +239,16 @@ export const ULT_OF = id => HEROES[id].skills[2]; // 每个英雄的第三个技
 // 克制关系：剑士 > 弓手 > 坦克 > 剑士；骑兵 > 弓手，但怕剑士和坦克
 // 英雄受到的伤害统一打折（0.65）——这是英雄“耐打”的主要来源
 // 盾兵：弓箭和骑兵冲锋打在盾上打折，怕坦克；投石车打兵不行、谁近身都能拆了它；医疗兵谁都打不过
+// 英雄受到小兵的伤害统一打折——这是英雄“耐打”的主要来源。原来是 0.65：一个英雄能单挑两倍于自己身价的兵，现在 0.8
+const HERO_ARMOR = 0.8;
 export const DMG_MULT = {
-  sword: { sword: 1, archer: 1.15, cavalry: 1.35, tank: 0.38, guard: 0.6, catapult: 1.3, medic: 1.15, hero: 0.65 },
-  archer: { sword: 1, archer: 1, cavalry: 0.9, tank: 2.5, guard: 0.45, catapult: 1.2, medic: 1, hero: 0.65 },
-  cavalry: { sword: 0.8, archer: 1.6, cavalry: 1, tank: 0.35, guard: 0.55, catapult: 1.8, medic: 1.6, hero: 0.65 },
-  tank: { sword: 1.5, archer: 1.0, cavalry: 1.35, tank: 1, guard: 1.5, catapult: 1.2, medic: 1, hero: 0.65 }, // 溅射对挤成一团的弓手已经很疼，不再加成
-  guard: { sword: 1.1, archer: 1.3, cavalry: 1.5, tank: 0.5, guard: 1, catapult: 1.3, medic: 1.2, hero: 0.65 },
-  catapult: { sword: 0.8, archer: 0.8, cavalry: 0.6, tank: 1.3, guard: 0.7, catapult: 1, medic: 0.8, hero: 0.5 },
-  medic: { sword: 1, archer: 1, cavalry: 1, tank: 0.5, guard: 0.6, catapult: 1, medic: 1, hero: 0.65 },
+  sword: { sword: 1, archer: 1.15, cavalry: 1.35, tank: 0.38, guard: 0.6, catapult: 1.3, medic: 1.15, hero: HERO_ARMOR },
+  archer: { sword: 1, archer: 1, cavalry: 0.9, tank: 2.5, guard: 0.45, catapult: 1.2, medic: 1, hero: HERO_ARMOR },
+  cavalry: { sword: 0.8, archer: 1.6, cavalry: 1, tank: 0.35, guard: 0.55, catapult: 1.8, medic: 1.6, hero: HERO_ARMOR },
+  tank: { sword: 1.5, archer: 1.0, cavalry: 1.35, tank: 1, guard: 1.5, catapult: 1.2, medic: 1, hero: HERO_ARMOR }, // 溅射对挤成一团的弓手已经很疼，不再加成
+  guard: { sword: 1.1, archer: 1.3, cavalry: 1.5, tank: 0.5, guard: 1, catapult: 1.3, medic: 1.2, hero: HERO_ARMOR },
+  catapult: { sword: 0.8, archer: 0.8, cavalry: 0.6, tank: 1.3, guard: 0.7, catapult: 1, medic: 0.8, hero: 0.6 },
+  medic: { sword: 1, archer: 1, cavalry: 1, tank: 0.5, guard: 0.6, catapult: 1, medic: 1, hero: HERO_ARMOR },
   hero: { sword: 1, archer: 1, cavalry: 1, tank: 0.8, guard: 0.9, catapult: 1.2, medic: 1, hero: 1 },
 };
 // 英雄拆城堡很慢（拆家要靠部队）：否则一个英雄单挑箭塔就能把城堡拆了

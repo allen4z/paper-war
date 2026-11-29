@@ -382,6 +382,104 @@ export class FX {
     });
   }
 
+  // 折纸（纸飞机 / 千纸鹤共用的形状）：头朝 +Z，两片翅膀
+  paperGeo() {
+    if (!this._paperGeo) {
+      const v = [0, 0, 0.5, -0.32, 0.1, -0.4, 0, 0, -0.3, 0, 0, 0.5, 0, 0, -0.3, 0.32, 0.1, -0.4, 0, 0, 0.5, 0, 0, -0.3, 0, -0.2, -0.36];
+      const g = this._paperGeo = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+      g.computeVertexNormals();
+      this._paperMat = new THREE.MeshLambertMaterial({ color: '#fffdf2', side: THREE.DoubleSide, flatShading: true });
+    }
+    return this._paperGeo;
+  }
+
+  // 画圆 / 同心圆：一道弧光绕着圆心转一圈，圈上溅起纸屑
+  spin(x, z, r, color = '#8e6fd8') {
+    const mat = new THREE.MeshBasicMaterial({ map: this.T.ringSketch, transparent: true, depthWrite: false, color, opacity: 0.95 });
+    const m = new THREE.Mesh(this.flatGeo, mat);
+    m.position.set(x, 0.07, z);
+    m.renderOrder = 5;
+    this.scene.add(m);
+    const blade = new THREE.Mesh(this.flatGeo, new THREE.MeshBasicMaterial({ map: this.T.streak, transparent: true, depthWrite: false, color: '#ffffff', opacity: 0.9 }));
+    blade.position.y = 0.5;
+    blade.scale.set(0.5, 1, r);
+    this.scene.add(blade);
+    this.anims.push({
+      mesh: m, t: 0, dur: 0.42,
+      step: k => {
+        const e = 1 - Math.pow(1 - k, 2), s = r * 2.19 * (0.35 + 0.65 * e), a = k * Math.PI * 2.4;
+        m.scale.set(s, 1, s);
+        m.rotation.y = -a;
+        mat.opacity = 0.95 * (1 - k * k);
+        blade.position.set(x + Math.sin(a) * r * 0.5, 0.5, z + Math.cos(a) * r * 0.5);
+        blade.rotation.y = a;
+        blade.material.opacity = 0.9 * (1 - k);
+        if (Math.random() < 0.6) this.burst(x + Math.sin(a) * r * e, 0.3, z + Math.cos(a) * r * e, { count: 1, colors: [color, '#ffffff'], speed: 2, up: 2.5, size: 0.1, life: 0.5, spread: 0.2 });
+        return true;
+      },
+      done: () => { this.scene.remove(m, blade); mat.dispose(); blade.material.dispose(); },
+    });
+  }
+
+  // 纸飞机：一架大纸飞机从 A 飞到 B，身后拖一道淡蓝的气流和纸屑
+  dart(x0, z0, x1, z1, w = 1.4) {
+    const m = new THREE.Mesh(this.paperGeo(), this._paperMat);
+    m.scale.setScalar(2.6);
+    m.rotation.y = Math.atan2(x1 - x0, z1 - z0);
+    m.castShadow = true;
+    this.scene.add(m);
+    this.lane(x0, z0, x1, z1, w, 0.5, '#8fb0e6');
+    this.anims.push({
+      mesh: m, t: 0, dur: 0.32,
+      step: k => {
+        const px = x0 + (x1 - x0) * k, pz = z0 + (z1 - z0) * k;
+        m.position.set(px, 1.1 + Math.sin(k * Math.PI) * 0.5, pz);
+        m.rotation.z = Math.sin(k * 14) * 0.25;
+        this.burst(px, 0.9, pz, { count: 1, colors: PAPER, speed: 1.2, up: 1.2, size: 0.09, life: 0.45, spread: 0.4 });
+        return true;
+      },
+      done: () => { this.scene.remove(m); this.burst(x1, 0.8, z1, { count: 12, colors: PAPER, speed: 3.5, up: 3, size: 0.13, life: 0.7, spread: 0.5 }); },
+    });
+  }
+
+  // 千纸鹤：一群纸鹤在目标上空盘旋，轮流俯冲下来啄
+  cranes(x, z, r, dur = 3) {
+    const g = new THREE.Group(), n = 7, list = [];
+    this.paperGeo();
+    for (let i = 0; i < n; i++) {
+      // 橙色的纸鹤：白纸叠的在白纸上看不清
+      const c = new THREE.Mesh(this._paperGeo, this._craneMat || (this._craneMat = new THREE.MeshLambertMaterial({ color: '#ff9a52', side: THREE.DoubleSide, flatShading: true })));
+      c.scale.setScalar(2);
+      c.castShadow = true;
+      g.add(c);
+      list.push({ c, a: i / n * Math.PI * 2, rr: r * (0.45 + 0.4 * ((i * 7) % 5) / 4), ph: i * 0.9 });
+    }
+    g.position.set(x, 0, z);
+    this.scene.add(g);
+    this.anims.push({
+      mesh: g, t: 0, dur,
+      step: (k, an) => {
+        const t = an.t, sc = Math.min(1, t / 0.25) * Math.min(1, (dur - t) / 0.3);
+        for (const o of list) {
+          const a = o.a + t * 2.6, dive = Math.max(0, Math.sin(t * 4.2 + o.ph)); // 俯冲：高度掉下来再拉起
+          o.c.position.set(Math.cos(a) * o.rr, 3.6 - dive * 3.0, Math.sin(a) * o.rr);
+          o.c.rotation.set(-dive * 0.9 + Math.sin(t * 16 + o.ph) * 0.12, -a, Math.sin(t * 18 + o.ph) * 0.35);
+          o.c.scale.setScalar(Math.max(0.01, 2 * sc));
+          if (dive > 0.96 && Math.random() < 0.5) this.burst(x + o.c.position.x, 0.3, z + o.c.position.z, { count: 2, colors: ['#ffffff', '#f6c9a0'], speed: 2, up: 2.4, size: 0.09, life: 0.45, spread: 0.2 });
+        }
+        return true;
+      },
+      done: () => { this.scene.remove(g); },
+    });
+  }
+
+  // 折纸兵：一蓬白纸片炸开，人从里面“叠”出来
+  foldPop(x, z) {
+    this.burst(x, 0.4, z, { count: 22, colors: PAPER, speed: 4.5, up: 5, size: 0.17, life: 0.9, spread: 1.2 });
+    this.ring(x, z, 2.0, '#f08a4b', 0.5);
+  }
+
   // 治疗：飘一个绿色的数字，撒一点荧光
   heal(x, z, amount) {
     this.label(`+${amount}`, x, 2.3, z, '#2f8f57');

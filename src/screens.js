@@ -409,7 +409,7 @@ export class Screens {
         const H = HEROES[k];
         return `<button type="button" class="hero-brief" data-act="hero" data-hero="${k}"><img src="${this.portrait('hero_' + k)}" alt=""><b>${H.name}<i>${H.role}</i></b><p>${H.passive}</p><span>${H.skills.map(s => `<img src="${this.icon(s)}" alt="">${SKILLS[s].name}`).join('')}</span></button>`;
       }).join('')}</div>
-      <p class="note-line">英雄受伤统一按 65% 计算，阵亡后过一会儿能在城堡免费重新召唤。点卡片可以查看完整技能和天赋。</p>
+      <p class="note-line">英雄受到小兵的伤害按 80% 计算（打得过同等身价的兵，但两倍身价的剑士或盾兵围上去就能把他按住），阵亡后过一会儿能在城堡免费重新召唤。点卡片可以查看完整技能和天赋。</p>
       <p class="note-line"><b>箭塔优先射英雄</b>，对英雄的伤害是 1.8 倍；英雄拆城堡很慢（伤害只有一半）。近战英雄别一个人硬扛箭塔，带够部队再去。敌方英雄的等级跟着你的英雄走（比你低 2 级）。</p>
       <p class="note-line">技能都要按 Q / E / R 再点一个位置：打人的技能找人堆放，护盾和治疗找伤员放。<b>圆规游侠</b>的画圆和同心圆以自己为圆心，点哪儿都一样；<b>折纸师</b>折出来的纸兵和普通剑士一样可以框选、下命令。</p>`;
     else if (tab === 'grow') body = `

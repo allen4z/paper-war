@@ -19,7 +19,7 @@ const MP_GUEST_OVERRIDES = ['hit', 'damageBase', 'orderMove', 'orderAttack', 'or
 const MP_SKILLS = Object.keys(SKILLS);
 const MP_NOOP = new Proxy({}, { get: () => () => {} });
 const MP_MISSING = Symbol('missing');
-const MP_FX_NAMES = ['spawnPart', 'burst', 'hitSpark', 'arrowPuff', 'death', 'boom', 'blobSplat', 'spawnInk', 'ball', 'splat', 'marker', 'ring', 'label', 'shake', 'decalOnce', 'eraser', 'stapler', 'slash', 'area', 'lane', 'heal', 'healSpark', 'rainDrop'];
+const MP_FX_NAMES = ['spawnPart', 'burst', 'hitSpark', 'arrowPuff', 'death', 'boom', 'blobSplat', 'spawnInk', 'ball', 'splat', 'marker', 'ring', 'label', 'shake', 'decalOnce', 'eraser', 'stapler', 'slash', 'area', 'lane', 'heal', 'healSpark', 'rainDrop', 'spin', 'dart', 'cranes', 'foldPop'];
 // 这些特效的第几个参数是阵营号（到了对面要反过来）
 const MP_FX_TEAM = { death: 2, boom: 2, blobSplat: 2, spawnInk: 2, ball: 3 };
 // 两边的队色互换（对面看自己才是蓝军）
@@ -879,8 +879,8 @@ export class Game {
       }
       // 同心圆：一圈冲击波
       if (p.kind === 'pulse') {
-        this.fx.ring(p.x, p.z, p.r, '#8e6fd8', 0.5);
-        this.fx.shake(0.06);
+        this.fx.spin(p.x, p.z, p.r, '#8e6fd8');
+        this.fx.shake(0.1);
         this.sound.play('heroSwing');
         for (const o of this.units) {
           if (!o.alive || o.team === p.team || !this.inRadius(o, p.x, p.z, p.r)) continue;
@@ -1726,8 +1726,10 @@ export class Game {
             this.hit(src, o, z.dmg, live ? z.src : null);
             if (z.stun && o.alive) o.stun = Math.max(o.stun, z.stun); // 千纸鹤：第一下把人啄晕
           }
+          const cranes = z.cranes || z.stun > 0;
+          z.cranes = cranes;
           z.stun = 0;
-          this.fx.rainDrop(z.x, z.z, z.r);
+          if (!cranes) this.fx.rainDrop(z.x, z.z, z.r); // 千纸鹤有自己的动画，不下铅笔
         }
       } else if (z.kind === 'revive') {
         while (z.acc >= 0.5) {
@@ -1969,9 +1971,7 @@ export class Game {
       case 'spin': {
         const r = S.r * (1 + 0.08 * (up.spin || 0));
         for (const o of foes) if (this.inRadius(o, h.x, h.z, r)) this.hit(h, o, dmg * 1.5);
-        this.fx.ring(h.x, h.z, r, '#8e6fd8', 0.5);
-        this.fx.slash(h.x, h.z, 1, 0);
-        this.fx.slash(h.x, h.z, -1, 0);
+        this.fx.spin(h.x, h.z, r, '#8e6fd8');
         this.fx.shake(0.08);
         this.sound.play('heroSwing');
         cdCut = up.spin || 0;
@@ -1998,6 +1998,7 @@ export class Game {
       case 'fold': {
         const s = this.summon(h.team, 'sword', 3 + (up.fold || 0), x, z, 0.85 + 0.2 * (up.paper || 0), PAPER_LIFE); // 纸兵的生命是普通剑士的 85%，到时间散架
         if (!s) return false;
+        this.fx.foldPop(s.dest.x, s.dest.z);
         this.fx.label('折纸兵！', s.dest.x, 2.6, s.dest.z, TEAM_INFO[h.team].dark);
         this.sound.play('spawn');
         break;
@@ -2009,8 +2010,7 @@ export class Game {
         for (const o of foes) if (distToSeg(o.x, o.z, h.x, h.z, x1, z1) < wid / 2 + o.radius * 0.6) this.hit(h, o, dmg * (1.7 + 0.2 * (up.dart || 0)));
         const fb = this.world.bases[1 - h.team];
         if (fb.alive && distToSeg(fb.x, fb.z, h.x, h.z, x1, z1) < BASE.radius * 0.8) this.hit(h, fb, dmg);
-        this.fx.lane(h.x + dx, h.z + dz, x1, z1, wid * 0.7, 0.35, '#ffffff');
-        this.fx.burst(x1, 0.8, z1, { count: 10, colors: ['#ffffff', '#fff3d6'], speed: 3, up: 3, size: 0.14, life: 0.7, spread: 0.5 });
+        this.fx.dart(h.x + dx * 0.8, h.z + dz * 0.8, x1, z1, wid * 0.75);
         this.setFace(h, dx, dz);
         this.sound.play('dash');
         break;
@@ -2018,11 +2018,20 @@ export class Game {
       case 'cranes':
         this.zones.push({ kind: 'rain', x, z, r: S.r, t: 0, dur: 3, acc: 0.45, dmg: dmg * 0.5, stun: 1.0, team: h.team, src: h });
         this.fx.area(x, z, S.r, '#f08a4b', 3, 'soft', 0.32);
+        this.fx.cranes(x, z, S.r, 3);
         this.fx.marker(x, z, '#f08a4b', { r: S.r, dur: 0.6, tex: 'ringDash' });
         this.sound.play('bow', 0.9);
         break;
       default: return false;
     }
+    // 施法动作：没在冲刺 / 跳跃的话，朝目标方向挥一下手里的家伙（只播动作，不结算普攻）
+    if (!h.dash) {
+      if (S.cast > 0 && d > 0.3) { this.setFace(h, dx, dz); h.dirX = dx; h.dirZ = dz; }
+      h.atkAnim = 0;
+      h.pendingHit = false;
+      h.atkCd = Math.max(h.atkCd, h.T.atkAnim);
+    }
+    this.fx.ring(h.x, h.z, 1.3, h.T.color || '#f6c445', 0.35); // 脚下亮一圈：看得出是谁放的
     const cdv = Math.max(4, S.cd - cdCut);
     cds[type].cd = cdv;
     cds[type].max = cdv; // 界面画冷却条用
