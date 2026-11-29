@@ -1036,6 +1036,10 @@ export class UnitLayers {
     this.shields = mk(T.ringSketch, new THREE.MeshBasicMaterial({ map: T.ringSketch, transparent: true, depthWrite: false, color: 0x8fc6ff, opacity: 0.95 }));
     this.marks = mk(T.ringSketch, new THREE.MeshBasicMaterial({ map: T.ringSketch, transparent: true, depthWrite: false, color: 0xc8f04a, opacity: 0.9 }));
     this.sneaks = mk(T.ringSketch, new THREE.MeshBasicMaterial({ map: T.ringSketch, transparent: true, depthWrite: false, color: 0x6f7686, opacity: 0.8 }));
+    // 克制提示：选中部队（或正要出兵）时，敌人脚下的虚线圈 —— 绿 = 你克它，红 = 它克你
+    this.advs = mk(T.ringDash, new THREE.MeshBasicMaterial({ map: T.ringDash, transparent: true, depthWrite: false, color: 0x2fb457, opacity: 0.95 }));
+    this.diss = mk(T.ringDash, new THREE.MeshBasicMaterial({ map: T.ringDash, transparent: true, depthWrite: false, color: 0xe5352b, opacity: 0.95 }));
+    this.advs.renderOrder = this.diss.renderOrder = 3.6;
     this.shadows.renderOrder = 1;
     this.rings.renderOrder = 4;
     this.stuns.renderOrder = 3;
@@ -1043,7 +1047,7 @@ export class UnitLayers {
     this.marks.renderOrder = 3.4;
     this.sneaks.renderOrder = 3.3;
   }
-  begin() { this.nS = 0; this.nR = 0; this.nT = 0; this.nH = 0; this.nM = 0; this.nK = 0; }
+  begin() { this.nS = 0; this.nR = 0; this.nT = 0; this.nH = 0; this.nM = 0; this.nK = 0; this.nA = 0; this.nD = 0; }
   put(mesh, n, x, y, z, yaw, sx, sz) {
     if (n >= this.max) return n;
     const d = this.dummy;
@@ -1064,7 +1068,13 @@ export class UnitLayers {
   addMark(x, z, yaw, r) { this.nM = this.put(this.marks, this.nM, x, 0.058, z, yaw, r * 2.19, r * 2.19); }
   // 脚下的一圈灰色 = 潜行中（人变成了影子，敌人不容易发现）
   addSneak(x, z, yaw, r) { this.nK = this.put(this.sneaks, this.nK, x, 0.054, z, yaw, r * 2.19, r * 2.19); }
+  addAdv(x, z, yaw, r, y = 0.062) { this.nA = this.put(this.advs, this.nA, x, y, z, yaw, r * 2.19, r * 2.19); }
+  addDis(x, z, yaw, r, y = 0.062) { this.nD = this.put(this.diss, this.nD, x, y, z, yaw, r * 2.19, r * 2.19); }
   commit() {
+    this.advs.count = this.nA;
+    this.diss.count = this.nD;
+    this.advs.instanceMatrix.needsUpdate = true;
+    this.diss.instanceMatrix.needsUpdate = true;
     this.shadows.count = this.nS;
     this.rings.count = this.nR;
     this.stuns.count = this.nT;

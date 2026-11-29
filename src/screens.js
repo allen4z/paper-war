@@ -1,6 +1,6 @@
 // 整页界面（一本“作业本”）：主页 / 英雄 / 军衔 / 玩法 / 设置 / 本局结算。
 // 菜单里它一直开着；对局中打开会自动暂停；结算也是其中的一页。
-import { UNITS, UNIT_TYPES, HEROES, HERO_IDS, HERO_UP, SKILLS, TECHS, DIFFICULTY, THEMES, RANKS, BASE } from './config.js';
+import { beats, UNITS, UNIT_TYPES, HEROES, HERO_IDS, HERO_UP, SKILLS, TECHS, DIFFICULTY, THEMES, RANKS, BASE } from './config.js';
 import { makePortrait } from './units.js';
 import { makeIcon } from './art.js';
 import { rankOf, heroLevel, heroXpFor, heroPoints, HERO_MAX_LEVEL } from './save.js';
@@ -400,9 +400,10 @@ export class Screens {
     else if (tab === 'units') body = `
       <div class="unit-grid">${UNIT_TYPES.map(k => {
         const U = UNITS[k];
-        return `<div class="unit-card"><img src="${this.portrait(k)}" alt=""><b>${U.squadName}</b><span>${U.hint}</span><p>${U.tip}</p><em>${U.count} 个 · ${U.cost} 墨水</em></div>`;
+        return `<div class="unit-card"><img src="${this.portrait(k)}" alt=""><b>${U.squadName}</b><div class="crs">${this.app.ui.counterHTML(k)}</div><p>${U.tip}</p><em>${U.count} 个 · ${U.cost} 墨水</em></div>`;
       }).join('')}</div>
-      <div class="counter"><b>克制关系</b><span>剑士 克 弓手、骑兵</span><span>弓手 克 坦克</span><span>坦克 克 剑士、骑兵、盾兵</span><span>骑兵 克 弓手、投石车、医疗兵</span><span>盾兵 克 弓手、骑兵，不怕箭塔</span><span>投石车 拆城堡，射程比箭塔远</span><span>医疗兵 给身边友军回血</span></div>
+      <div class="matrix-wrap"><b>克制表</b><span>横着看：这一行的兵打这一列的兵。<i class="g">绿 = 克制</i> <i class="r">红 = 被克</i>。对局里选中部队（或点了兵种卡片）时，敌人脚下也会亮绿圈 / 红圈。</span>
+        <table class="matrix"><tr><th></th>${UNIT_TYPES.map(k => `<th><img src="${this.portrait(k)}" alt=""><em>${UNITS[k].name}</em></th>`).join('')}</tr>${UNIT_TYPES.map(a => `<tr><th><img src="${this.portrait(a)}" alt=""><em>${UNITS[a].name}</em></th>${UNIT_TYPES.map(b => `<td class="${a === b ? 'self' : beats(a, b) ? 'g' : beats(b, a) ? 'r' : ''}">${a === b ? '' : beats(a, b) ? '克' : beats(b, a) ? '怕' : '·'}</td>`).join('')}</tr>`).join('')}</table></div>
       <div class="tech-row">${Object.keys(TECHS).map(k => { const T = TECHS[k]; return `<div><img src="${this.icon(T.icon)}" alt=""><b>${T.name}</b><span>${T.desc} ${T.per} / 级，${T.costs.length} 级</span></div>`; }).join('')}</div>`;
     else if (tab === 'heroes') body = `
       <div class="hero-grid">${HERO_IDS.map(k => {

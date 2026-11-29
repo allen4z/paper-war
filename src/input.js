@@ -334,6 +334,7 @@ export class InputController {
     }
     this.stopCast();
     this.placing = type;
+    g.previewType = type === 'hero' ? null : type; // 敌人脚下亮出克制圈：这个兵克谁、怕谁
     this.ghost.visible = true;
     const r = type === 'hero' ? 1.0 : type === 'tank' || type === 'catapult' ? 1.7 : type === 'cavalry' ? 1.8 : 2.0;
     this.ghost.scale.set(r * 2.19, 1, r * 2.19);
@@ -347,6 +348,7 @@ export class InputController {
   stopPlacement() {
     const was = this.placing || this.ghost.visible;
     this.placing = null;
+    this.app.game.previewType = null;
     if (!this.casting) this.ghost.visible = false;
     this.app.world.setDeployZones(null);
     this.app.ui.setPlacing(null);

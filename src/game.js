@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import {
   UNITS, UNIT_TYPES, TEAM, ECON, BASE, DMG_MULT, DMG_VS_BASE, WORLD, TEAM_INFO,
-  HEROES, HERO_BATTLE_XP, HERO_GROW, PAPER_LIFE, TECHS, SKILLS, DIFFICULTY, SNEAK, aiParamsForRank,
+  HEROES, HERO_BATTLE_XP, HERO_GROW, beats, PAPER_LIFE, TECHS, SKILLS, DIFFICULTY, SNEAK, aiParamsForRank,
 } from './config.js';
 import { crumpleGeometry } from './art.js';
 import { BattleEvents } from './events.js';
@@ -2414,6 +2414,8 @@ export class Game {
   updateVisuals(dt, cam) {
     const L = this.layers, time = this.time, cp = cam.pos;
     L.begin();
+    // 克制提示看的是哪些兵种：正要出的那一种（previewType），否则是选中的部队
+    const mine = this.previewType ? [this.previewType] : [...new Set([...this.selected].filter(s => s.units.length && s.type !== 'hero').map(s => s.type))];
     for (const u of this.units) {
       if (!u.alive || !u.vis) continue;
       const sel = this.selected.has(u.squad);
@@ -2437,6 +2439,10 @@ export class Game {
       if (u.stun > 0) L.addStun(u.x, u.z, yaw, sp.ringR * 0.9, gy + 0.06);
       if (u.shield > 0) L.addShield(u.x, u.z, yaw, sp.ringR * 1.2);
       if (u.markT > 0) L.addMark(u.x, u.z, yaw, sp.ringR * 0.85);
+      if (mine.length && u.team !== TEAM.PLAYER && !u.isHero && !ghost) {
+        if (mine.some(t => beats(t, u.type))) L.addAdv(u.x, u.z, yaw + time * 0.8, sp.ringR * 1.05, gy + 0.062);
+        else if (mine.some(t => beats(u.type, t))) L.addDis(u.x, u.z, yaw - time * 0.8, sp.ringR * 1.05, gy + 0.062);
+      }
     }
     L.commit();
     this.pool.upload(this.units);

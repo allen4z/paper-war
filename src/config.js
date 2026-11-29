@@ -26,6 +26,18 @@ export const WORLD = {
 };
 
 export const UNIT_TYPES = ['sword', 'archer', 'cavalry', 'tank', 'guard', 'catapult', 'medic'];
+// 克制关系（界面上显示用，和模拟里“同样墨水对冲谁赢”的结果一致）：谁克谁。被谁克由它反推
+export const BEATS = {
+  sword: ['archer', 'cavalry', 'catapult'],
+  archer: ['tank'],
+  cavalry: ['archer', 'catapult', 'medic'],
+  tank: ['sword', 'cavalry', 'guard'],
+  guard: ['archer', 'cavalry'],
+  catapult: [],
+  medic: [],
+};
+export const beats = (a, b) => !!BEATS[a] && BEATS[a].includes(b);
+export const fearedBy = t => Object.keys(BEATS).filter(k => BEATS[k].includes(t));
 // 出兵快捷键（5 留给英雄）
 export const UNIT_KEYS = ['1', '2', '3', '4', '6', '7', '8'];
 

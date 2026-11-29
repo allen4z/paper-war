@@ -1,6 +1,6 @@
 // 游戏中的 HUD：墨水、军衔、兵种卡片、英雄与技能、科技、选中面板、提示、小游戏。
 // 菜单、英雄、军衔、玩法、设置、结算这些整页界面在 screens.js 里。
-import { UNITS, UNIT_TYPES, UNIT_KEYS, TEAM, DIFFICULTY, SKILLS, TECHS, MINI, HERO_UP, ECON } from './config.js';
+import { BEATS, fearedBy, UNITS, UNIT_TYPES, UNIT_KEYS, TEAM, DIFFICULTY, SKILLS, TECHS, MINI, HERO_UP, ECON } from './config.js';
 import { makePortrait } from './units.js';
 import { makeIcon } from './art.js';
 import { rankOf, heroPoints } from './save.js';
@@ -65,10 +65,30 @@ export class UI {
         <span class="cd"></span>`;
       b.title = `${U.hint} · ${U.tip}`;
       b.addEventListener('click', () => this.app.input.startPlacement(type));
+      // 鼠标停在卡片上：弹出这个兵克谁、怕谁
+      b.addEventListener('mouseenter', () => this.showCounter(type, b));
+      b.addEventListener('mouseleave', () => this.showCounter(this.placingType && this.placingType !== 'hero' ? this.placingType : null));
       box.appendChild(b);
       this.cards[type] = { el: b, cd: b.querySelector('.cd') };
     });
     this.refreshHeroCard();
+  }
+
+  // 一个兵种的克制关系：两排小头像（克制谁 / 害怕谁）。别的页面也用
+  counterHTML(type) {
+    const row = (label, cls, list) => `<span class="cr ${cls}"><em>${label}</em>${list.length ? list.map(k => `<i title="${UNITS[k].name}"><img src="${this.portrait(k)}" alt="${UNITS[k].name}">${UNITS[k].name}</i>`).join('') : '<i class="none">—</i>'}</span>`;
+    const extra = type === 'catapult' ? '<span class="cr good"><em>专拆</em><i>城堡</i></span>' : type === 'medic' ? '<span class="cr good"><em>支援</em><i>给友军回血</i></span>' : type === 'guard' ? '<span class="cr good"><em>不怕</em><i>箭塔</i></span>' : '';
+    return row('克制', 'good', BEATS[type]) + extra + row('害怕', 'bad', fearedBy(type));
+  }
+
+  showCounter(type, card) {
+    const el = $('counterTip');
+    el.classList.toggle('hidden', !type);
+    if (!type) return;
+    el.innerHTML = `<b>${UNITS[type].squadName}</b>${this.counterHTML(type)}<small>战场上：敌人脚下绿圈 = 这个兵克它，红圈 = 它克这个兵</small>`;
+    const c = (card || this.cards[type].el).getBoundingClientRect();
+    el.style.left = Math.max(8, Math.min(window.innerWidth - el.offsetWidth - 8, c.left + c.width / 2 - el.offsetWidth / 2)) + 'px';
+    el.style.bottom = (window.innerHeight - c.top + 14) + 'px';
   }
 
   // 英雄卡片和技能栏跟着出战英雄走
@@ -185,6 +205,7 @@ export class UI {
     this.placingType = type;
     for (const k of UNIT_TYPES) this.cards[k].el.classList.toggle('active', k === type);
     $('heroCard').classList.toggle('active', type === 'hero');
+    this.showCounter(type && type !== 'hero' ? type : null);
     const tip = $('placingTip');
     tip.classList.toggle('hidden', !type || !!this.castingType);
     if (!type) return;
@@ -237,7 +258,7 @@ export class UI {
       const a = agg[key], U = a.T;
       const name = a.isHero ? `Lv.${g.heroBattle.level}` : `×${a.squads} 队`;
       const tag = a.sneak ? `<em class="tag${a.sneak < a.squads ? ' part' : ''}">潜行</em>` : '';
-      return `<div class="selrow"><img src="${this.portrait(key)}" alt=""><div><b>${U.squadName || U.name}</b> ${name}${tag}<span>${a.n} 个单位 · ${U.hint}</span><div class="hpbar"><i style="width:${(a.hp / a.max * 100).toFixed(0)}%"></i></div></div></div>`;
+      return `<div class="selrow"><img src="${this.portrait(key)}" alt=""><div><b>${U.squadName || U.name}</b> ${name}${tag}<span>${a.n} 个单位${a.isHero ? ' · ' + U.hint : ''}</span>${a.isHero ? '' : `<div class="crs">${this.counterHTML(key)}</div>`}<div class="hpbar"><i style="width:${(a.hp / a.max * 100).toFixed(0)}%"></i></div></div></div>`;
     }).join('');
   }
 
