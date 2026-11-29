@@ -391,6 +391,11 @@ export const ECON = {
   stashMax: 70,
   capRadius: 3.4,
   capTime: 4,
+  // 最后一分钟：加时赛前的 60 秒起，双方每秒各多 rushBonus 墨水——收尾阶段兵出得飞快。
+  // 是“各加一样多”而不是“各自翻倍”：模拟里按比例翻倍会把领先方的优势也翻倍（领先方最终胜率 58% → 64%），
+  // 各加一样多则两边差距不变、落后方相对追近
+  doubleAt: 360,
+  rushBonus: 4,
   // 加时赛：对局超过这个秒数后墨水开始干涸，双方城堡每秒失去最大生命的 suddenDps（避免无限僵局）
   suddenDeath: 420,
   suddenDps: 0.006,

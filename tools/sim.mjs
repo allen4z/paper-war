@@ -18,6 +18,7 @@ const { UNITS, UNIT_TYPES, HERO_IDS, HEROES, HERO_UP, DIFFICULTY, aiParamsForRan
 const { MAPS, MAP_IDS } = maps;
 const { game } = makeGame();
 const DT = 1 / 30;
+if (process.env.RUSH === '0') config.ECON.rushBonus = 0; // RUSH=0：关掉“最后一分钟加墨水”，做对照
 const errors = [];
 const origErr = console.error;
 console.error = (...a) => { errors.push(a.map(String).join(' ')); };

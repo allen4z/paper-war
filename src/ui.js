@@ -501,6 +501,10 @@ export class UI {
       $('timer').textContent = String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0');
       // 加时赛：计时变红
       $('timer').classList.toggle('late', t >= ECON.suddenDeath);
+      // 最后一分钟（双方收入各加一截）：计时变金色，墨水数字跟着亮起来
+      const rush = t >= ECON.doubleAt;
+      $('timer').classList.toggle('rush', rush && t < ECON.suddenDeath);
+      $('inkbox').classList.toggle('rush', rush);
     }
     // 城堡血条分两段：左边石灰色是外壳，右边本队颜色是本体（总血量 = 外壳 + 本体）
     const seg = (b, idCore, idShell, idBar) => {

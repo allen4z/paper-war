@@ -362,6 +362,7 @@ export class Game {
     this.lastBaseHitToast = -99;
     this.lastBaseHitT = [-99, -99];
     this.suddenDeath = false;
+    this.rush = false;
   }
 
   /* ---------- 数值 ---------- */
@@ -896,8 +897,15 @@ export class Game {
       list.forEach((v, i) => { owned[t] += v * (ECON.potFalloff[i] || ECON.potFalloff[ECON.potFalloff.length - 1]); });
     }
     // 墨水规则两边完全一样：基础收入 + 每个手里的墨水瓶，难度和军衔都不改它
-    this.income[0] = ECON.baseIncome + owned[0];
-    this.income[1] = ECON.baseIncome + owned[1];
+    // 最后一分钟（6:00 起）：双方收入各加一样多，一直到对局结束
+    const rush = this.time >= ECON.doubleAt ? ECON.rushBonus : 0;
+    if (rush > 0 && !this.rush) {
+      this.rush = true;
+      this.emit('alert', { text: `最后一分钟：双方墨水收入各 +${ECON.rushBonus}/秒！` });
+      if (this.mp && !this.mirror) this.mpPush({ ev: 'alert', d: { text: `最后一分钟：双方墨水收入各 +${ECON.rushBonus}/秒！` } });
+    }
+    this.income[0] = ECON.baseIncome + owned[0] + rush;
+    this.income[1] = ECON.baseIncome + owned[1] + rush;
     this.ink[0] += this.income[0] * dt;
     this.ink[1] += this.income[1] * dt;
     for (const cd of this.cooldown) for (const k of UNIT_TYPES) if (cd[k] > 0) cd[k] = Math.max(0, cd[k] - dt);

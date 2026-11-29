@@ -838,3 +838,9 @@ body.portrait #sysbtns.open .more { background: var(--gold); }
 body.portrait #rankbox, body.portrait #army { display: none; }
 body.portrait #sysbtns { top: 118px; }
 body.portrait #hint, body.portrait #centerTop, body.portrait #selpanel { top: 182px; }
+
+/* 最后一分钟：墨水翻倍 */
+#timer.rush { background: var(--gold); animation: rushPulse 1s ease-in-out infinite; }
+#inkbox.rush #income { color: #b8860b; font-weight: 700; }
+#inkbox.rush { box-shadow: 0 0 0 3px var(--gold), 3px 5px 0 rgba(43,37,33,0.28); }
+@keyframes rushPulse { 50% { transform: scale(1.08) rotate(-1deg); } }
