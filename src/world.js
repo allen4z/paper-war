@@ -428,6 +428,8 @@ class InkPot {
   }
 
   reset() {
+    this.stash = 0; // 被占着的时候攒下的墨水：谁把瓶子抢过去就归谁
+    this.lastOwner = -1;
     this.cap = 0;
     this.owner = -1;
     this.shownOwner = -2;

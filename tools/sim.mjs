@@ -6,6 +6,7 @@
 //   node tools/sim.mjs heroes [每组几场]          每位英雄轮流对其他英雄，看英雄强弱
 //   node tools/sim.mjs units [每组几场]           蓝方偏科多出某个兵种，对标准出兵，看哪个兵种过强 / 过弱
 //   node tools/sim.mjs ladder [每格几场]        电脑玩家打单机三个难度 × 三档军衔，看难度曲线
+//   node tools/sim.mjs snowball [每图几场]      90 秒时收入领先的一方最后赢了多少 —— 看先占营地是不是就赢定了
 //   node tools/sim.mjs maps [每图几场]            每张地图蓝红胜率（应该接近 50%）和平均时长
 //   node tools/sim.mjs check                      冒烟检查：每张地图、每位英雄都能把一局打完，不报错
 import { makeGame, Commander, config, maps } from './headless.mjs';
@@ -57,10 +58,15 @@ function match(o = {}) {
   const heroA = o.heroA || HERO_IDS[Math.floor(Math.random() * HERO_IDS.length)], heroB = o.heroB || HERO_IDS[Math.floor(Math.random() * HERO_IDS.length)];
   game.reset({ map: o.map || 'classic', heroId: heroA, heroUp: upFor(heroA), heroLevel: lvl, aiParams: pb, mp: { role: 'host', map: o.map || 'classic', foe: { id: heroB, up: upFor(heroB), level: lvl } } });
   const ca = new Commander(game, pa, 0), cb = new Commander(game, pb, 1);
-  while (game.state === 'playing' && game.time < 900) { game.update(DT); ca.update(DT); cb.update(DT); }
+  // lead：开局 90 秒时谁的墨水收入高（抢到了更多的墨水瓶）；用来看“先占营地的一方”最后赢了多少
+  let lead = -1;
+  while (game.state === 'playing' && game.time < 900) {
+    game.update(DT); ca.update(DT); cb.update(DT);
+    if (lead === -1 && game.time >= 90) lead = game.income[0] > game.income[1] + 0.1 ? 0 : game.income[1] > game.income[0] + 0.1 ? 1 : -2;
+  }
   const b = game.world.bases, left = t => Math.max(0, b[t].shell) + Math.max(0, b[t].hp);
   const win = game.state === 'over' ? (b[0].alive ? 0 : 1) : -1;
-  return { win, time: game.time, heroA, heroB, left: [left(0), left(1)], sudden: game.suddenDeath };
+  return { win, time: game.time, heroA, heroB, left: [left(0), left(1)], sudden: game.suddenDeath, lead };
 }
 
 function series(n, o) {
@@ -166,6 +172,17 @@ if (mode === 'duel') {
       console.log(`${DIFFICULTY[dk].name} · 军衔 ${String(tier).padStart(2)} 级  玩家方胜率 ${pct(w / Math.max(1, g))}（${w}/${g}）  平均 ${(time / n / 60).toFixed(1)} 分钟`);
     }
   }
+} else if (mode === 'snowball') {
+  // 滚雪球有多严重：90 秒时收入领先的一方，最后赢了多少（50% = 领先没用，100% = 先占营地就赢定了）
+  const n = N || 60;
+  let all = 0, allW = 0;
+  for (const m of MAP_IDS) {
+    let g = 0, w = 0;
+    for (let i = 0; i < n; i++) { const r = match({ map: m }); if (r.lead < 0 || r.win < 0) continue; g++; if (r.win === r.lead) w++; }
+    all += g; allW += w;
+    console.log(`${MAPS[m].name.padEnd(5, '　')} 90 秒时收入领先的一方最后赢了 ${pct(w / Math.max(1, g))}（${w}/${g}）`);
+  }
+  console.log(`合计 ${pct(allW / Math.max(1, all))}（${allW}/${all}）`);
 } else if (mode === 'maps') {
   for (const m of MAP_IDS) {
     const r = series(N || 20, { map: m });

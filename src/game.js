@@ -251,6 +251,7 @@ export class Squad {
     this.role = 'idle';
     this.aiTarget = null;
     this.queueTarget = null;
+    this.march = false; // 玩家下了“走开”的命令：到地方之前不接战、不还手（见 orderMove）
     this.sneak = false; // 潜行开关（玩家按 T / 敌军偷袭时打开）
     this.exposeT = 0; // 暴露倒计时：出手或挨打后这段时间里谁都能打它；归零后重新隐匿
     this.ambushUntil = -1; // 偷袭窗口的截止时刻：第一击之后的 0.45 秒内，同队跟上的几击也算偷袭
@@ -591,6 +592,8 @@ export class Game {
       s.role = 'garrison';
       s.aiTarget = null;
       s.queueTarget = null;
+      s.march = true; // 进城是撤退：路上不接战
+      for (const u of s.units) { u.target = null; u.lastTg = null; }
       this.setAnchor(s, c, dest.x, dest.z, dx / d, dz / d);
       this.assignFormation(s);
       if (!cells) continue;
@@ -699,6 +702,10 @@ export class Game {
       s.focusSquad = null;
       s.settled = false;
       if (!keepRole) { s.role = 'idle'; s.aiTarget = null; s.queueTarget = null; }
+      // 玩家的移动命令：点的地方没有敌人 = “走开”，放下手里的目标，到地方之前不接战也不还手（撤得下来）；
+      // 点的地方有敌人 = 照旧边走边打。电脑的调动（keepRole）一直是边走边打
+      s.march = !keepRole && !this.foesNear(s.team, cf.x, cf.z);
+      if (s.march) for (const u of s.units) { u.target = null; u.lastTg = null; }
       this.setAnchor(s, c, cf.x, cf.z, dx, dz);
       this.assignFormation(s);
     }
@@ -706,6 +713,25 @@ export class Game {
       this._edgeToast = this.time;
       this.emit('toast', { text: '那里出了战场边框，部队会走到边框内最近的位置', kind: '' });
     }
+  }
+
+  // 这个位置附近有没有（看得见的）敌人或敌方城堡：用来区分“走开”和“走过去打”
+  foesNear(team, x, z, r = 5.5) {
+    const fb = this.world.bases[1 - team];
+    if (fb.alive && Math.hypot(fb.x - x, fb.z - z) < fb.radius + 6) return true;
+    for (const o of this.units) {
+      if (!o.alive || o.team === team || this.sneaking(o) || this.garrisoned(o)) continue;
+      if (Math.hypot(o.x - x, o.z - z) < r) return true;
+    }
+    return false;
+  }
+
+  // 够不够得着：远程在射程里就行（箭能飞过墙和河）；否则中间不能隔着墙、河、城墙。
+  // 没有这一条，近战兵会盯上墙那边的敌人，贴着墙左右来回蹭
+  canReach(u, o, rng) {
+    if (o.isBase) return true;
+    if (u.T.range >= 2.5 && this.edgeDist(u, o) <= rng) return true;
+    return this.nav.lineClear(u.x, u.z, o.x, o.z, 0, u.team);
   }
 
   // 集火目标的“落脚点”：打单位就走到它脚下；打城堡则从这支小队所在的方向贴近，
@@ -729,6 +755,7 @@ export class Game {
       if (!s.units.length) continue;
       s.focus = target;
       s.focusSquad = target.squad || null;
+      s.march = false;
       s.order = 'attack';
       s.settled = false;
       s.role = 'idle';
@@ -817,8 +844,12 @@ export class Game {
   update(dt) {
     this.time += dt;
     if (this.buffRanged > 0) this.buffRanged -= dt;
-    const owned = [0, 0]; // 手里的墨水瓶一共给多少收入（正中间的大瓶子给得多）
-    for (const p of this.world.pots) if (p.owner >= 0) owned[p.owner] += p.income;
+    // 手里的墨水瓶一共给多少收入：大瓶子给得多；瓶子越多，后面的给得越少（potFalloff）
+    const owned = [0, 0];
+    for (const t of [0, 1]) {
+      const list = this.world.pots.filter(p => p.owner === t).map(p => p.income).sort((a, b) => b - a);
+      list.forEach((v, i) => { owned[t] += v * (ECON.potFalloff[i] || ECON.potFalloff[ECON.potFalloff.length - 1]); });
+    }
     // 墨水规则两边完全一样：基础收入 + 每个手里的墨水瓶，难度和军衔都不改它
     this.income[0] = ECON.baseIncome + owned[0];
     this.income[1] = ECON.baseIncome + owned[1];
@@ -964,7 +995,7 @@ export class Game {
     }
     s.settled = settled;
     s.holding = holding;
-    if (holding) s.arrived = true;
+    if (holding) { s.arrived = true; s.march = false; }
   }
 
   centroidOf(s) { return s.centroid(); }
@@ -1044,11 +1075,13 @@ export class Game {
     if (tg && (!this.isAlive(tg) || this.edgeDist(u, tg) > T.acquire * 1.6 + 2 || Math.hypot(tg.x - u.engX, tg.z - u.engZ) > u.leashR)) tg = u.target = null;
 
     const focus = this.squadFocus(u);
+    if (s.march && tg) tg = u.target = null;
     u.retarget -= dt;
     if (u.retarget <= 0) {
       u.retarget = 0.35 + Math.random() * 0.25;
-      if (!tg) tg = u.target = this.findTarget(u);
-      else if (focus && focus !== tg && this.edgeDist(u, focus) < T.acquire) {
+      if (tg && !this.canReach(u, tg, rng)) tg = u.target = null; // 目标绕到墙后面去了
+      if (!tg) { if (!s.march) tg = u.target = this.findTarget(u); }
+      else if (focus && focus !== tg && this.edgeDist(u, focus) < T.acquire && this.canReach(u, focus, rng)) {
         // 正在打敌兵、而集火目标是建筑时，先把身边的守军解决掉，不改成去拆建筑
         if (!(focus.isBase && !tg.isBase)) tg = u.target = focus;
       }
@@ -1244,6 +1277,7 @@ export class Game {
         if (hold && d > T.range) continue;
         if (u.squad.arrived && Math.hypot(o.x - slot.x, o.z - slot.z) > T.acquire + 2.5) continue;
       }
+      if (!this.canReach(u, o, rng)) continue; // 隔着墙 / 河，够不着
       let score = d;
       if (T.counters === o.type) score -= 2.2;
       if (o === focus) score -= 4;
@@ -1565,9 +1599,17 @@ export class Game {
       }
       tg.hp -= amount;
       // 被打了就要还手：哪怕对方站在常规索敌范围之外（比如停在远处轰你的坦克）
-      if (from && !tg.target && this.isAlive(from) && from.team !== tg.team && !this.garrisoned(from)) {
+      if (from && !tg.target && !(tg.squad && tg.squad.march) && this.isAlive(from) && from.team !== tg.team && !this.garrisoned(from) && this.canReach(tg, from, this.rangeOf(tg))) {
         const dd = Math.hypot(from.x - tg.x, from.z - tg.z);
         if (dd < 13) { tg.target = from; tg.lastTg = from; tg.engX = tg.x; tg.engZ = tg.z; tg.leashR = dd + 2.5; }
+      }
+      // 隔着墙 / 河挨打、自己又够不着：整队绕路过去找它算账，不站着挨打（3 秒内不重复下令；玩家下了“走开”就不管）
+      else if (from && !tg.target && tg.squad && !tg.squad.march && !tg.squad.focus && this.isAlive(from) && from.team !== tg.team && !this.garrisoned(from) && !this.garrisoned(tg)
+        && this.time - (tg.squad.chaseT || -9) > 3 && Math.hypot(from.x - tg.x, from.z - tg.z) < 13 && !this.canReach(tg, from, this.rangeOf(tg))) {
+        tg.squad.chaseT = this.time;
+        const role = tg.squad.role;
+        this.orderAttack([tg.squad], from);
+        tg.squad.role = role;
       }
       if (tg.hp <= 0) this.kill(tg, src);
     }
@@ -2335,14 +2377,23 @@ export class Game {
       if (pot.cap >= 0.999) pot.owner = 0;
       else if (pot.cap <= -0.999) pot.owner = 1;
       else if (Math.abs(pot.cap) < 0.5) pot.owner = -1;
+      if (pot.owner >= 0) pot.stash = Math.min(ECON.stashMax, pot.stash + ECON.stashRate * dt);
+      // 从对手手里抢过来的瓶子：里面攒的墨水归自己
+      let loot = 0;
+      if (pot.owner !== prev && pot.owner >= 0) {
+        if (pot.lastOwner === 1 - pot.owner) { loot = Math.round(pot.stash); this.ink[pot.owner] += loot; }
+        pot.stash = 0;
+        pot.lastOwner = pot.owner;
+      }
       if (pot.owner !== prev) {
         pot.sync();
         const T = TEAM_INFO[Math.max(0, pot.owner)];
         this.fx.marker(pot.x, pot.z, pot.owner < 0 ? '#8a8f9c' : T.main, { r: ECON.capRadius, dur: 1.1, tex: 'ringSketch' });
         if (pot.owner >= 0) {
-          if (this.mp) this.say(pot.owner, `墨水瓶 +${pot.income}/秒`, '敌军占领了墨水瓶', 'me', false, 'capture');
+          const got = loot ? `抢到墨水瓶！缴获 ${loot} 墨水` : '占领墨水瓶';
+          if (this.mp) this.say(pot.owner, got, loot ? `敌军抢走了墨水瓶和里面的 ${loot} 墨水` : '敌军占领了墨水瓶', 'me', false, 'capture');
           else {
-            this.fx.label(pot.owner === 0 ? `墨水瓶 +${pot.income}/秒` : '敌军占领了墨水瓶', pot.x, 3.2, pot.z, T.dark);
+            this.fx.label(pot.owner === 0 ? got : loot ? `敌军抢走 ${loot} 墨水` : '敌军占领了墨水瓶', pot.x, 3.2, pot.z, T.dark);
             this.sound.play(pot.owner === 0 ? 'capture' : 'lost');
           }
         }

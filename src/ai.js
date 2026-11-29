@@ -36,6 +36,7 @@ export class Commander {
     const g = this.game, d = this.d, T = this.team, base = g.world.bases[T], S = this.side;
     if (!d.hero || S.hero) return;
     const first = !S.spawned;
+    if (first && g.time < (d.heroAfter || 0)) return;
     if (first ? g.ink[T] < S.def.cost + 20 : S.deadT > 0) return;
     if (first && T === TEAM.ENEMY && !g.mp) {
       // 敌方派哪位英雄是随机的；军衔高了才会见到更多的英雄
@@ -373,7 +374,7 @@ export class Commander {
     let pick = this.weighted(options, w);
     // 手上已经有规模时会为科技攒钱（攒够了就买），不把墨水立刻花光；英雄还没出来时也先把召唤的钱留着
     const techLeft = d.tech && g.squadCount(T) >= 5 ? this.cheapestTech() : -1;
-    const heroLeft = d.hero && !this.side.spawned ? this.side.def.cost : 0;
+    const heroLeft = d.hero && !this.side.spawned && g.time >= (d.heroAfter || 0) - 12 ? this.side.def.cost : 0;
     const budget = ink - (techLeft > 0 ? techLeft + 20 : 0) - heroLeft;
     if (budget < UNITS[pick].cost) {
       const cheap = options.filter(k => UNITS[k].cost <= budget).sort((a, b) => w[b] - w[a]);

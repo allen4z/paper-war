@@ -279,6 +279,13 @@ export const ECON = {
   baseIncome: 3,
   potIncome: 1.6,
   richIncome: 2.6, // 大墨水瓶（地图正中间那个）：收入更高，值得抢
+  // 翻盘用的两条规则（两边一样）：
+  // 1) 瓶子越多，每个给得越少：手里收入最高的瓶子按 100% 算，第二个 80%，第三个 60%……先占满的一方领先不了那么多
+  potFalloff: [1, 0.8, 0.6, 0.45, 0.35],
+  // 2) 瓶子被占着的时候会慢慢攒下一笔墨水（每秒 stashRate，最多 stashMax）；对手把它抢过去，这笔墨水归对手。
+  //    落后的一方偷一个瓶子就能回一大口血，占得越久的瓶子越值得偷
+  stashRate: 0.6,
+  stashMax: 70,
   capRadius: 3.4,
   capTime: 4,
   // 加时赛：对局超过这个秒数后墨水开始干涸，双方城堡每秒失去最大生命的 suddenDps（避免无限僵局）
@@ -298,12 +305,12 @@ export const TECHS = {
 export const DIFFICULTY = {
   easy: {
     name: '简单', theme: 'easy', think: 2.6, attackStrength: 13, minAttack: 5,
-    attackInterval: 130, relaunch: 32, firstAttack: 150, maxSquads: 6, counter: 0.2, keepDefender: true, patience: 0, homeGuard: 0, heroFrom: 5,
+    attackInterval: 130, relaunch: 32, firstAttack: 150, maxSquads: 6, counter: 0.2, keepDefender: true, patience: 0, homeGuard: 0, heroAfter: 150,
     rankWin: 10, rankLoss: 10, heroXp: 1,
   },
   normal: {
     name: '普通', theme: 'normal', think: 1.5, attackStrength: 11, minAttack: 6,
-    attackInterval: 85, relaunch: 22, firstAttack: 95, maxSquads: 12, counter: 0.6, keepDefender: true, patience: 0.45, homeGuard: 0, heroFrom: 2,
+    attackInterval: 85, relaunch: 22, firstAttack: 95, maxSquads: 12, counter: 0.6, keepDefender: true, patience: 0.45, homeGuard: 0, heroAfter: 70,
     rankWin: 18, rankLoss: 6, heroXp: 1.5,
   },
   hard: {
@@ -369,7 +376,8 @@ export function aiParamsForRank(tier, diff) {
     // 定时进攻也要看对面的家底：自己的兵力不到对方的这个比例就先忍着（简单难度不管这个）
     patience: Math.min(0.9, diff.patience + 0.02 * t),
     tech: diff.hero || t >= 5, // 困难难度和少尉以上会买科技（花它自己的墨水）
-    hero: !!diff.hero || t >= (diff.heroFrom === undefined ? 6 : diff.heroFrom), // 困难难度必定有英雄；普通从下士、简单从少尉开始
+    hero: true, // 每个难度的敌军都会派英雄（花它自己的墨水）
+    heroAfter: (diff.heroAfter || 0) * Math.max(0.3, 1 - 0.08 * t), // 开局多少秒以后才开始攒钱召唤：简单 150 秒、普通 70 秒、困难一开局就攒
     heroLevel: Math.max(0, t - 5),
     focusHero: !!diff.hero || t >= 6, // 会集火玩家的英雄
     sneak,
