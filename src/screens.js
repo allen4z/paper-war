@@ -1,6 +1,6 @@
 // 整页界面（一本“作业本”）：主页 / 英雄 / 军衔 / 玩法 / 设置 / 本局结算。
 // 菜单里它一直开着；对局中打开会自动暂停；结算也是其中的一页。
-import { beats, DECK_SIZE, DECK_CORE, validDeck, UNIT_CATS, UNITS, UNIT_TYPES, HEROES, HERO_IDS, HERO_UP, SKILLS, TECHS, DIFFICULTY, THEMES, RANKS, BASE } from './config.js';
+import { beats, DECK_SIZE, DECK_CORE, validDeck, deckStyle, UNIT_CATS, UNITS, UNIT_TYPES, HEROES, HERO_IDS, HERO_UP, SKILLS, TECHS, DIFFICULTY, THEMES, RANKS, BASE } from './config.js';
 import { makePortrait } from './units.js';
 import { makeIcon } from './art.js';
 import { rankOf, heroLevel, heroXpFor, heroPoints, HERO_MAX_LEVEL } from './save.js';
@@ -257,12 +257,13 @@ export class Screens {
   // 卡组的短评：哪些兵种没有东西克
   deckNote(deck) {
     if (deck.length < DECK_SIZE) return `还差 ${DECK_SIZE - deck.length} 个兵种`;
+    const st = deckStyle(deck), why = { rush: '卡便宜、出得快：前 4 分钟抢瓶子、不停地压，别拖到下半场', late: '带着大件：前面守住、攒墨水，4:00 下半场墨水多了再一波推', turtle: '建筑和肉盾多：先守稳，靠塔和反击磨死对面', mid: '什么都带一点，看对手出什么再应对' }[st.key];
     const open = ['sword', 'archer', 'cavalry', 'tank', 'guard', 'mage', 'plane', 'balloon'].filter(k => !deck.some(t => beats(t, k)));
     const tips = [];
     if (open.length) tips.push(`<b class="warn">没有能克${open.map(k => UNITS[k].name).join('、')}的兵</b>`);
     if (!deck.some(t => UNITS[t].range >= 2.5 && UNITS[t].projectile !== 'shell')) tips.push('<b class="warn">没有打得到空军的兵（弓手 / 法师 / 图钉塔）</b>');
     if (!deck.includes('catapult') && !deck.includes('tank') && !deck.includes('balloon')) tips.push('拆城堡会比较慢（没带投石车、坦克或墨水气球）');
-    return tips.length ? tips.join(' · ') : '克制关系都覆盖到了';
+    return `<b class="style ${st.key}">${st.name}流</b> 平均 ${st.avg} 墨水 · ${why}<br>` + (tips.length ? tips.join(' · ') : '克制关系都覆盖到了');
   }
 
   /* ---------------- 联机：创建 / 加入房间 ---------------- */
@@ -429,7 +430,7 @@ export class Screens {
         <div><h4>潜行与偷袭</h4><p>选中部队按 <b>T</b>（或右侧「潜行」按钮）进入潜行：移动变慢，人变成深色的影子、脚下有一圈灰环。<b>敌人要贴到很近才发现得了，箭塔也看不见</b>，潜行的部队路过敌人不会自己接战——只有你右键指定目标，或者敌人贴脸，才动手。从隐匿中打出的<b>第一击伤害翻倍</b>（偷袭），出手或挨打后暴露 6 秒，脱离战斗后自动重新隐匿，可以打了就跑。英雄也能潜行，但一放技能就暴露。</p></div>
         <div><h4>联机对战</h4><p>主页点「联机」：创建房间会得到一个 <b>4 位验证码</b>，朋友用同一个服务器打开游戏、输入验证码加入，房主点「开始对战」。两边各用自己的出战英雄、天赋和等级，你看到的自己永远是蓝军。联机对局不计军衔和英雄经验，不能暂停，没有课间小游戏。</p></div>
         <div><h4>城里布防</h4><p>右键自己的城堡，部队会从正面的门洞走进院子。<b>外壳没破时，城里的部队打不到</b>，远程兵可以往外射；外壳一破驻军就暴露了。箭塔每局随机架在一座角楼上（平顶带炮的那座，别的角楼是尖顶），射程从它自己的位置算，离它远的那一侧更好攻——敌军也会优先从那一侧压过来。</p></div>
-        <div><h4>最后一分钟</h4><p>从 6:00 开始，<b>双方墨水收入各 +4/秒</b>（计时变成金色），一直持续到对局结束——对只有一两个瓶子的一方差不多是翻倍。两边加得一样多，所以落后的一方相对追近了。</p></div>
+        <div><h4>下半场</h4><p>从 4:00 开始，<b>双方墨水收入各 +4/秒</b>（计时变成金色），一直持续到对局结束——对只有一两个瓶子的一方差不多是翻倍。<b>快攻</b>卡组（斥候、爆竹兵、骑兵这些便宜卡）要在这之前打出优势；<b>后期</b>卡组（巨人、坦克、墨水气球）前面守住，熬到这里才出得动大件；<b>龟缩</b>卡组靠图钉塔、折纸屋和盾兵先守稳。主页的卡组下面会写你这副是哪一流，对手是哪一流开局也会亮出来。</p></div>
         <div><h4>加时赛</h4><p>对局超过 7 分钟后墨水开始干涸，双方城堡持续失去生命（计时变红）。拖得越久，敌军进攻也越勤。两边城堡同一刻见底时，总血量多的赢，一样多就看谁消灭的敌人多。</p></div>
       </div>`;
     else if (tab === 'units') body = `

@@ -13,7 +13,7 @@ import { Screens } from './screens.js';
 import { Mp } from './mp.js';
 import { AutoPilot } from './auto.js';
 import { UnitRenderer, UnitLayers, setUnitScale } from './units.js';
-import { DIFFICULTY, THEMES, HERO_GROW, DEFAULT_DECK, validDeck, randomDeck, aiParamsForRank } from './config.js';
+import { DIFFICULTY, THEMES, HERO_GROW, DEFAULT_DECK, validDeck, randomDeck, deckStyle, applyStyle, aiParamsForRank } from './config.js';
 import { loadSave, writeSave, freshSave, rankOf, heroLevel } from './save.js';
 import { MAPS, MAP_IDS } from './maps.js';
 
@@ -121,13 +121,16 @@ function boot() {
     params.heroLevel = Math.max(params.heroLevel, heroLevel(app.save.heroXp) - HERO_GROW.foeLag);
     app.diff = ui.diff;
     app.lastHeroUp = false;
+    // 电脑的卡组和打法：每局随机配一副（简单难度固定用基础卡组），再按卡组的流派调整打法
+    const aiDeck = ui.diff === 'easy' ? DEFAULT_DECK : randomDeck();
+    applyStyle(params, deckStyle(aiDeck).key);
     // 出战英雄 + 他的天赋
     const heroId = app.save.hero;
     // 联机的加入者看到的是镜像的世界（自己的城堡在下方、是蓝色），镜头跟着转 180°
     app.world.mirror = !!mp && mp.role === 'guest';
     game.reset({ heroId, heroUp: app.save.up[heroId], heroLevel: heroLevel(app.save.heroXp), aiParams: params, mp, map: mp ? mp.map : app.pickMap(),
       // 卡组：自己的从存档里拿；电脑的每局随机配一副（简单难度固定用基础卡组）
-      deck: validDeck(app.save.deck) ? app.save.deck : DEFAULT_DECK, aiDeck: ui.diff === 'easy' ? DEFAULT_DECK : randomDeck() });
+      deck: validDeck(app.save.deck) ? app.save.deck : DEFAULT_DECK, aiDeck });
     app.ai = new Commander(game, params);
     app.setTheme(ui.diff);
     app.state = 'playing';

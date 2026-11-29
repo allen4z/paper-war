@@ -50,6 +50,8 @@ const SPEC = {
   balloon: { bodyY: 0, hpY: 3.0, ringR: 1.5, shadow: [2.4, 1.5], barW: 1.6, prop: 'fly' },
   tower: { bodyY: 0, hpY: 3.1, ringR: 1.6, shadow: [2.6, 1.6], barW: 1.6, prop: 'still' },
   hut: { bodyY: 0, hpY: 2.5, ringR: 1.7, shadow: [3.0, 1.8], barW: 1.6, prop: 'still' },
+  scout: { bodyY: 0.56, hpY: 1.85, ringR: 0.75, shadow: [1.4, 0.9], barW: 0.9 },
+  giant: { bodyY: 0, hpY: 3.5, ringR: 1.8, shadow: [3.0, 1.9], barW: 2.0, prop: 'walk' },
   // 英雄：木偶类型是「hero_名字」
   hero_knight: { bodyY: 0.6, hpY: 2.75, ringR: 1.0, shadow: [1.9, 1.15], barW: 1.5 },
   hero_ruler: { bodyY: 0.6, hpY: 2.75, ringR: 0.9, shadow: [1.7, 1.1], barW: 1.5 },
@@ -77,6 +79,8 @@ const PORTRAIT_BOX = {
   balloon: { x0: -1.0, x1: 1.0, y0: -0.1, y1: 2.9, s: 70 },
   tower: { x0: -1.1, x1: 1.1, y0: -0.05, y1: 2.9, s: 70 },
   hut: { x0: -1.4, x1: 1.4, y0: -0.05, y1: 2.35, s: 84 },
+  scout: { x0: -0.62, x1: 1.12, y0: -0.04, y1: 1.78, s: 118 },
+  giant: { x0: -1.5, x1: 1.6, y0: -0.05, y1: 3.4, s: 62 },
   medic: { x0: -0.62, x1: 1.12, y0: -0.04, y1: 1.82, s: 116 },
   catapult: { x0: -1.5, x1: 1.3, y0: -0.04, y1: 2.0, s: 84 },
 };
@@ -549,6 +553,44 @@ function drawPaperHut(p, C) {
   p.shape([[0.02, 2.2], [0.5, 2.06], [0.02, 1.9]], { fill: C.main, lw: 0.014, jitter: 0.003 });
 }
 
+// 斥候：轻装，头上绑着飘带，背一卷地图
+function drawScoutBody(p, C) {
+  p.shape([[-0.3, 0.62], [-0.18, 0.66], [-0.26, 0.2], [-0.38, 0.16]], { fill: '#f3e2a4', smooth: false, lw: 0.016, jitter: 0.003 });
+  p.shape([[-0.055, 0.58], [0.085, 0.58], [0.085, 0.44], [-0.055, 0.44]], { fill: C.skin, smooth: false, lw: 0.016, streaks: false });
+  p.shape(TORSO, { fill: C.light, smooth: false, lw: 0.024, jitter: 0.004 });
+  p.shape([[-0.2, 0.5], [0.2, 0.3], [0.205, 0.23], [-0.19, 0.43]], { fill: C.main, smooth: false, lw: 0.012, streaks: false, jitter: 0.002 });
+  drawBelt(p);
+  p.shape(Pen.circle(0.02, 0.7, 0.195), { fill: C.skin, lw: 0.022 });
+  drawFace(p, 0.02, 0.7);
+  p.shape([[-0.2, 0.8], [0.24, 0.8], [0.22, 0.87], [-0.18, 0.87]], { fill: C.main, smooth: false, lw: 0.014, jitter: 0.002, streaks: false });
+  p.shape([[-0.18, 0.84], [-0.44, 0.94], [-0.5, 0.8], [-0.3, 0.78]], { fill: C.main, lw: 0.014, jitter: 0.003 });
+  p.shape(Pen.arc(0.02, 0.86, 0.2, 0.15, Math.PI - 0.15, 12), { fill: '#6b4a34', lw: 0.018, jitter: 0.003 });
+}
+
+// 订书机巨人：一台立起来的大订书机，长着两条胳膊两条腿，胸口是本队的牌子
+function drawGiant(p, C) {
+  for (const x of [-0.42, 0.42]) {
+    p.shape([[x - 0.2, 0.86], [x + 0.2, 0.86], [x + 0.22, 0.16], [x - 0.22, 0.16]], { fill: '#4a4f57', smooth: false, lw: 0.026, jitter: 0.004 });
+    p.shape([[x - 0.3, 0.18], [x + 0.34, 0.18], [x + 0.36, 0.02], [x - 0.3, 0.02]], { fill: '#2f333b', smooth: false, lw: 0.024, jitter: 0.003 });
+  }
+  p.shape([[-1.16, 2.1], [-0.82, 2.14], [-0.92, 1.1], [-1.22, 1.12]], { fill: '#626872', smooth: false, lw: 0.026, jitter: 0.004 });
+  p.shape([[-0.92, 2.4], [0.92, 2.4], [1.0, 0.8], [-1.0, 0.8]], { fill: C.main, smooth: false, lw: 0.034, jitter: 0.006 });
+  p.shape([[-0.92, 2.4], [0.92, 2.4], [0.95, 2.02], [-0.95, 2.02]], { fill: C.dark, smooth: false, lw: 0.02, jitter: 0.004 });
+  p.shape([[-0.5, 1.82], [0.5, 1.82], [0.46, 1.12], [-0.46, 1.12]], { fill: '#fffdf2', smooth: false, lw: 0.022, jitter: 0.004 });
+  p.shape(Pen.star(0, 1.47, 0.26, 0.11), { fill: C.main, lw: 0.016, jitter: 0.003, streaks: false });
+  // 订书机的“嘴”当脑袋：上颚一排钉子
+  p.shape([[-0.78, 3.02], [0.96, 3.02], [1.12, 2.72], [1.02, 2.44], [-0.84, 2.44]], { fill: '#c9ccd2', smooth: false, lw: 0.032, jitter: 0.005 });
+  p.shape([[-0.6, 2.56], [1.0, 2.56], [1.04, 2.44], [-0.62, 2.44]], { fill: '#3a3f47', smooth: false, stroke: null, offset: 0 });
+  for (let x = -0.46; x <= 0.9; x += 0.19) p.line(x, 2.44, x, 2.34, '#eef0f4', 0.04);
+  p.dot(0.5, 2.8, 0.1, '#ffffff', { lw: 0.018 });
+  p.dot(0.53, 2.8, 0.045, INK, { stroke: null });
+  p.line(0.34, 2.96, 0.68, 2.9, INK, 0.03);
+  // 前面那条胳膊：抡着一块大橡皮
+  p.shape([[0.86, 2.12], [1.2, 2.08], [1.3, 1.2], [1.0, 1.16]], { fill: '#626872', smooth: false, lw: 0.026, jitter: 0.004 });
+  p.shape([[0.86, 1.24], [1.5, 1.24], [1.5, 0.84], [0.86, 0.84]], { fill: '#f6a5b3', smooth: false, lw: 0.026, jitter: 0.004 });
+  p.shape([[0.86, 1.24], [1.08, 1.24], [1.08, 0.84], [0.86, 0.84]], { fill: '#fbf8f1', smooth: false, lw: 0.014, streaks: false, jitter: 0.002 });
+}
+
 /* ------- 英雄：圆规游侠 ------- */
 function drawCompassBody(p, C) {
   // 飘在脑后的围巾
@@ -626,6 +668,7 @@ function buildDefs(type, C) {
     balloon: { x0: -0.9, y0: 0, x1: 0.9, y1: 2.82, draw: p => drawBalloonUnit(p, C) },
     tower: { x0: -0.95, y0: 0, x1: 0.95, y1: 2.6, draw: p => drawPinTower(p, C) },
     hut: { x0: -1.3, y0: 0, x1: 1.3, y1: 2.3, draw: p => drawPaperHut(p, C) },
+    giant: { x0: -1.34, y0: 0, x1: 1.62, y1: 3.16, draw: p => drawGiant(p, C) },
   };
   if (PROPS[type]) { add({ name: 'main', parent: 'body', pivot: [0, 0], pos: [0, 0], z: 0.02, layer: 1, ...PROPS[type] }); return d; }
   if (type === 'catapult') {
@@ -646,7 +689,7 @@ function buildDefs(type, C) {
     return d;
   }
   // 步兵：剑士 / 弓手 / 盾兵 / 医疗兵共用一套骨架
-  const bodyDraw = { sword: drawSoldierBody, archer: drawArcherBody, guard: drawGuardBody, medic: drawMedicBody, mage: drawMageBody, bomber: drawBomberBody }[type];
+  const bodyDraw = { sword: drawSoldierBody, archer: drawArcherBody, guard: drawGuardBody, medic: drawMedicBody, mage: drawMageBody, bomber: drawBomberBody, scout: drawScoutBody }[type];
   const sleeve = type === 'archer' ? C.dark : type === 'medic' ? '#ffffff' : C.main;
   add({ name: 'legL', parent: 'root', x0: -0.16, y0: 0, x1: 0.26, y1: 0.76, pivot: [0.02, 0.66], pos: [-0.1, 0.66], z: 0, layer: 0, draw: p => drawLeg(p, C) });
   add({ name: 'legR', parent: 'root', x0: -0.16, y0: 0, x1: 0.26, y1: 0.76, pivot: [0.02, 0.66], pos: [0.1, 0.66], z: 0.012, layer: 1, draw: p => drawLeg(p, C) });
@@ -666,6 +709,10 @@ function buildDefs(type, C) {
     add({ ...armBox, name: 'armMain', x0: -0.2, x1: 0.3, pos: [-0.15, 0.45], z: 0.04, layer: 2.6, draw: p => drawArm(p, C, 0.06, 0.03, C.main) });
     add({ name: 'weapon', parent: 'armMain', x0: -0.4, y0: -0.12, x1: 1.16, y1: 0.12, pivot: [0, 0], pos: [0.06, -0.42], z: -0.006, layer: 2.4, rot: 0.6, draw: drawSpear });
     add({ ...armBox, name: 'armOff', x0: -0.56, x1: 0.34, pos: [0.2, 0.45], z: 0.06, layer: 4, draw: p => { drawArm(p, C, -0.06, 0.05, C.main); drawTowerShield(p, C); } });
+  } else if (type === 'scout') {
+    add({ ...armBox, name: 'armOff', x0: -0.3, x1: 0.3, pos: [-0.17, 0.45], z: 0.045, layer: 3, draw: p => drawArm(p, C, -0.04, 0.03, C.light) });
+    add({ ...armBox, name: 'armMain', x0: -0.2, x1: 0.3, pos: [0.17, 0.45], z: 0.05, layer: 4, draw: p => drawArm(p, C, 0.06, 0.03, C.light) });
+    add({ name: 'weapon', parent: 'armMain', x0: -0.16, y0: -0.15, x1: 0.86, y1: 0.15, pivot: [0, 0], pos: [0.06, -0.42], z: -0.012, layer: 3.5, rot: 0.6, scale: 0.62, draw: drawSword });
   } else if (type === 'mage' || type === 'bomber') {
     add({ ...armBox, name: 'armOff', x0: -0.3, x1: 0.3, pos: [-0.17, 0.45], z: 0.045, layer: 3, draw: p => drawArm(p, C, -0.04, 0.03, sleeve) });
     add({ ...armBox, name: 'armMain', x0: -0.2, x1: 0.3, pos: [0.17, 0.45], z: 0.05, layer: 4, draw: p => drawArm(p, C, 0.06, 0.03, sleeve) });
@@ -986,10 +1033,12 @@ export class UnitVisual {
   poseProp(dt, s) {
     const P = this.P, tm = s.time + this.phase, fly = this.spec.prop === 'fly';
     let rz = 0, y = 0, sq = 1;
+    // 巨人：走起来左右一晃一晃，砸东西时往前一扑
+    if (this.spec.prop === 'walk') { this.walkT += dt * 5.5 * this.curMove; rz = Math.sin(this.walkT) * 0.07 * this.curMove; y = Math.abs(Math.sin(this.walkT)) * 0.08 * this.curMove; }
     if (fly) rz = Math.sin(tm * 2.2) * 0.06 - this.curMove * (this.type === 'plane' ? 0.12 : 0.03);
     if (s.attack >= 0) {
       const b = Math.sin(Math.min(1, s.attack) * Math.PI);
-      if (this.type === 'plane') { rz -= 0.5 * b; y = -0.7 * b; } else if (fly) y = -0.15 * b; else sq = 1 - 0.06 * b;
+      if (this.type === 'plane') { rz -= 0.5 * b; y = -0.7 * b; } else if (fly) y = -0.15 * b; else if (this.spec.prop === 'walk') rz -= 0.22 * b; else sq = 1 - 0.06 * b;
     }
     P.main.rotation.z = rz;
     P.main.position.y = y;

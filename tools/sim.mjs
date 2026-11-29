@@ -8,6 +8,7 @@
 //   node tools/sim.mjs ladder [每格几场]        电脑玩家打单机三个难度 × 三档军衔，看难度曲线
 //   node tools/sim.mjs herovs [每格几场]        一位英雄对 INK（默认 220）墨水的兵 —— 看小兵打不打得动英雄
 //   node tools/sim.mjs decks [局数]             两边各随机带 5 个兵种，看哪个兵种非带不可 / 带了就亏
+//   node tools/sim.mjs styles [每格几场]        快攻 / 后期 / 龟缩 / 均衡 四种流派互打
 //   node tools/sim.mjs snowball [每图几场]      90 秒时收入领先的一方最后赢了多少 —— 看先占营地是不是就赢定了
 //   node tools/sim.mjs maps [每图几场]            每张地图蓝红胜率（应该接近 50%）和平均时长
 //   node tools/sim.mjs check                      冒烟检查：每张地图、每位英雄都能把一局打完，不报错
@@ -64,7 +65,10 @@ function match(o = {}) {
   // CORE=0：试验“剑士不是必带”——纯随机 6 张，只要求至少两种能在地上打架的兵
   const freeDeck = () => { for (;;) { const d = UNIT_TYPES.slice().sort(() => Math.random() - 0.5).slice(0, config.DECK_SIZE); if (d.filter(k => !UNITS[k].spell && !UNITS[k].building && !UNITS[k].fly && k !== 'medic' && k !== 'catapult').length >= 2) return d; } };
   const mkDeck = process.env.CORE === '0' ? freeDeck : config.randomDeck;
-  const deckA = o.decks ? mkDeck() : undefined, deckB = o.decks ? mkDeck() : undefined;
+  // o.styleA / o.styleB：指定流派（快攻 rush / 后期 late / 龟缩 turtle / 均衡 mid），卡组和打法都按它来
+  const deckA = o.styleA ? config.randomDeck(Math.random, o.styleA) : o.decks ? mkDeck() : undefined, deckB = o.styleB ? config.randomDeck(Math.random, o.styleB) : o.decks ? mkDeck() : undefined;
+  if (deckA) config.applyStyle(pa, config.deckStyle(deckA).key);
+  if (deckB) config.applyStyle(pb, config.deckStyle(deckB).key);
   game.reset({ map: o.map || 'classic', heroId: heroA, heroUp: upFor(heroA), heroLevel: lvl, aiParams: pb, deck: deckA, mp: { role: 'host', map: o.map || 'classic', foe: { id: heroB, up: upFor(heroB), level: lvl, deck: deckB } } });
   const ca = new Commander(game, pa, 0), cb = new Commander(game, pb, 1);
   // lead：开局 90 秒时谁的墨水收入高（抢到了更多的墨水瓶）；用来看“先占营地的一方”最后赢了多少
@@ -221,6 +225,27 @@ if (mode === 'duel') {
   }
   console.log(`两边各随机带 ${config.DECK_SIZE} 个兵种，共 ${n} 局。带了它、对面没带的一方的胜率：`);
   for (const k of UNIT_TYPES) console.log(`${UNITS[k].name.padEnd(4, '　')} ${pct(st[k][0] / Math.max(1, st[k][1]))}（${st[k][0]}/${st[k][1]}）`);
+} else if (mode === 'styles') {
+  // 流派对流派：行（蓝）对列（红）的胜率 / 平均时长。看快攻、后期、龟缩有没有谁通吃
+  const n = N || 30, ST = ['rush', 'late', 'turtle', 'mid'];
+  console.log(`流派对流派，每格 ${n} 场（蓝红各半），四张地图轮着打。格子里：行的胜率 / 平均分钟`);
+  console.log('        ' + ST.map(k => config.DECK_STYLES[k].padStart(9)).join(''));
+  for (const a of ST) {
+    let tw = 0, tg = 0;
+    const row = ST.map(b => {
+      let w = 0, g = 0, t = 0;
+      for (let i = 0; i < n; i++) {
+        const flip = i % 2 === 1, r = match({ map: MAP_IDS[i % MAP_IDS.length], styleA: flip ? b : a, styleB: flip ? a : b });
+        t += r.time;
+        if (r.win < 0) continue;
+        g++;
+        if ((r.win === 0) !== flip) w++;
+      }
+      if (a !== b) { tw += w; tg += g; }
+      return `${pct(w / Math.max(1, g))}/${(t / n / 60).toFixed(1)}`.padStart(10);
+    });
+    console.log(config.DECK_STYLES[a].padEnd(4, '　') + row.join('') + '   对其它流派合计 ' + pct(tw / Math.max(1, tg)));
+  }
 } else if (mode === 'snowball') {
   // 滚雪球有多严重：90 秒时收入领先的一方，最后赢了多少（50% = 领先没用，100% = 先占营地就赢定了）
   const n = N || 60;

@@ -843,6 +843,8 @@ export class Game {
     this.ink[team] -= T.cost;
     this.stats[team].spent += T.cost;
     this.cooldown[team][type] = T.cooldown;
+    // 地上走的攻城兵（巨人）：画出来就自己朝敌方城堡走（沿寻路的路线，不会卡在墙和河前面）
+    if (T.siege && !T.fly && this.world.bases[1 - team].alive) this.orderAttack([s], this.world.bases[1 - team]);
     this.fx.spawnInk(p.x, p.z, team);
     this.sound.play('spawn', 0.8);
     if (team === TEAM.PLAYER && !this.firstSpawn) { this.firstSpawn = true; this.emit('firstSpawn'); }
@@ -901,8 +903,8 @@ export class Game {
     const rush = this.time >= ECON.doubleAt ? ECON.rushBonus : 0;
     if (rush > 0 && !this.rush) {
       this.rush = true;
-      this.emit('alert', { text: `最后一分钟：双方墨水收入各 +${ECON.rushBonus}/秒！` });
-      if (this.mp && !this.mirror) this.mpPush({ ev: 'alert', d: { text: `最后一分钟：双方墨水收入各 +${ECON.rushBonus}/秒！` } });
+      this.emit('alert', { text: `下半场：双方墨水收入各 +${ECON.rushBonus}/秒！大件可以出了` });
+      if (this.mp && !this.mirror) this.mpPush({ ev: 'alert', d: { text: `下半场：双方墨水收入各 +${ECON.rushBonus}/秒！大件可以出了` } });
     }
     this.income[0] = ECON.baseIncome + owned[0] + rush;
     this.income[1] = ECON.baseIncome + owned[1] + rush;
@@ -1138,7 +1140,7 @@ export class Game {
 
     // 目标是否还有效：死了、跑远了、或者跑出“开始追击时”的范围就放弃
     let tg = u.target;
-    if (tg && (!this.isAlive(tg) || (!(T.siege && tg.isBase) && (this.edgeDist(u, tg) > T.acquire * 1.6 + 2 || Math.hypot(tg.x - u.engX, tg.z - u.engZ) > u.leashR)))) tg = u.target = null;
+    if (tg && (!this.isAlive(tg) || (!(T.siege && T.fly && tg.isBase) && (this.edgeDist(u, tg) > T.acquire * 1.6 + 2 || Math.hypot(tg.x - u.engX, tg.z - u.engZ) > u.leashR)))) tg = u.target = null;
 
     const focus = this.squadFocus(u);
     if (s.march && tg) tg = u.target = null;
@@ -1362,8 +1364,8 @@ export class Game {
     const fb = this.world.bases[1 - u.team];
     if (fb.alive && !(hide && focus !== fb)) {
       const d = this.edgeDist(u, fb);
-      const lim = T.siege ? 99 : focus === fb ? T.acquire * 2.2 : hold ? rng * 0.95 : T.acquire * 0.7;
-      if (T.dmg && d <= lim && (focus === fb || T.siege || d + 6 < bestScore) && !(T.siege && best)) best = fb;
+      const lim = T.siege && T.fly ? 99 : focus === fb ? T.acquire * 2.2 : hold ? rng * 0.95 : T.acquire * 0.7;
+      if (T.dmg && d <= lim && (focus === fb || (T.siege && T.fly) || d + 6 < bestScore) && !(T.siege && best)) best = fb;
     }
     return best;
   }
@@ -1716,7 +1718,7 @@ export class Game {
     if (src) this.stats[u.team].losses++;
     if (src && (src.team === TEAM.PLAYER || src.team === TEAM.ENEMY)) this.stats[src.team].kills++;
     // 英雄在附近时，敌军的阵亡都会变成英雄经验（联机时红方英雄也一样）
-    const gain = u.isHero ? 40 : u.type === 'tank' ? 20 : u.type === 'catapult' ? 14 : u.type === 'cavalry' || u.type === 'guard' ? 6 : 4;
+    const gain = u.isHero ? 40 : u.type === 'giant' ? 30 : u.type === 'tank' ? 20 : u.type === 'catapult' ? 14 : u.type === 'cavalry' || u.type === 'guard' ? 6 : 4;
     for (const t of [TEAM.PLAYER, TEAM.ENEMY]) {
       const h = this.side[t].hero;
       if (!src || u.team === t || !h || !h.alive) continue; // 自己散架的纸兵不给经验；敌方英雄同样吃经验升级
@@ -2261,9 +2263,9 @@ export class Game {
     const list = this.units.filter(u => u.alive);
     w.u16(list.length);
     for (const u of list) {
-      const type = u.isHero ? 15 : UNIT_TYPES.indexOf(u.type), sq = u.squad;
+      const type = UNIT_TYPES.indexOf(u.type), sq = u.squad;
       w.u32(u.id); w.u32(sq.id);
-      w.u8((flipTeam(u.team) << 4) | type); w.u8(u.isHero ? heroIdx(u.heroId) : 255); // 阵营号按对面（收快照的人）的视角发
+      w.u8((flipTeam(u.team) << 7) | (u.isHero ? 127 : type)); w.u8(u.isHero ? heroIdx(u.heroId) : 255); // 最高位是阵营，低 7 位是兵种（127 = 英雄） // 阵营号按对面（收快照的人）的视角发
       w.i16(Math.round(u.x * 100)); w.i16(Math.round(u.z * 100));
       w.u16(Math.min(65535, Math.round(Math.max(0, u.hp) * 10))); w.u16(Math.min(65535, Math.round(u.maxHp * 10)));
       w.u8(Math.max(0, Math.min(255, Math.round(u.move * 255))));
@@ -2337,7 +2339,7 @@ export class Game {
       seen.add(id);
       let u = this.unitById.get(id);
       if (!u) {
-        const team = code >> 4, type = code & 15, typeName = type === 15 ? 'hero' : UNIT_TYPES[type], heroId = type === 15 ? MP_HEROES[heroIdx] : null;
+        const team = code >> 7, type = code & 127, typeName = type === 127 ? 'hero' : UNIT_TYPES[type], heroId = type === 127 ? MP_HEROES[heroIdx] : null;
         let sq = this.squadById.get(sid);
         if (!sq) { sq = new Squad(team, typeName, sid); this.squadById.set(sid, sq); this.squads.push(sq); }
         u = new Unit(this, team, typeName, px, pz, sq, heroId, id);

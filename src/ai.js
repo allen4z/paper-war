@@ -1,14 +1,14 @@
 // 敌方指挥官：生产 → 占点 → 集结 → 进攻，老家被摸就回防。
 // 参数由「难度 + 玩家军衔」决定：军衔越高，敌军决策越快、进攻越勤越早、越会出克制你的兵，还会买科技、带英雄。
 // 墨水规则和玩家完全一样（收入、墨水瓶、英雄和科技的价钱），敌军不拿任何经济补贴。
-import { UNITS, UNIT_TYPES, TEAM, TECHS, SKILLS, HEROES, WORLD } from './config.js';
+import { UNITS, UNIT_TYPES, TEAM, TECHS, SKILLS, HEROES, WORLD, ECON } from './config.js';
 
 // 敌方出得最多的兵种 → 我该出什么克制它
-const COUNTER_PICK = { sword: 'tank', archer: 'guard', cavalry: 'guard', tank: 'archer', guard: 'tank', catapult: 'cavalry', medic: 'cavalry', mage: 'cavalry', bomber: 'tank', plane: 'archer', balloon: 'archer', tower: 'catapult', hut: 'catapult' };
+const COUNTER_PICK = { sword: 'tank', archer: 'guard', cavalry: 'guard', tank: 'archer', guard: 'tank', catapult: 'cavalry', medic: 'cavalry', mage: 'cavalry', bomber: 'tank', plane: 'archer', balloon: 'archer', tower: 'catapult', hut: 'catapult', giant: 'sword', scout: 'sword' };
 // 第二选择：卡组里没带第一选择时用
 const COUNTER_ALT = { sword: 'mage', archer: 'cavalry', cavalry: 'sword', tank: 'plane', guard: 'mage', catapult: 'plane', plane: 'mage', balloon: 'tower', bomber: 'mage', mage: 'sword', tower: 'tank', hut: 'tank' };
 // 平时的出兵比例
-const BASE_WEIGHT = { sword: 0.32, archer: 0.24, cavalry: 0.11, tank: 0.17, guard: 0.09, catapult: 0.03, medic: 0.04, mage: 0.12, bomber: 0.08, plane: 0.1, balloon: 0.04, tower: 0.05, hut: 0.05 };
+const BASE_WEIGHT = { sword: 0.32, archer: 0.24, cavalry: 0.11, tank: 0.17, guard: 0.09, catapult: 0.03, medic: 0.04, mage: 0.12, bomber: 0.08, plane: 0.1, balloon: 0.04, tower: 0.05, hut: 0.05, scout: 0.06, giant: 0.05 };
 
 export class Commander {
   // team：指挥哪一方（平时是红方；数值模拟时两边各一个指挥官对打）
@@ -384,6 +384,12 @@ export class Commander {
     const ctr = k => (g.inDeck(T, COUNTER_PICK[k]) ? COUNTER_PICK[k] : COUNTER_ALT[k]);
     if (pcSum) for (const k of UNIT_TYPES) { const c = ctr(k); if (c) w[c] = (w[c] || 0) + (pc[k] / pcSum) * d.counter * 1.1; }
     if (threats.length) { const ct = ctr(threats[0].type); if (ct) w[ct] = (w[ct] || 0) + 0.4; }
+    // 斥候是开局抢瓶子用的，后面就少出；巨人要等下半场墨水多了才攒得出来
+    if (g.time < 70) w.scout += 0.3; else w.scout *= 0.4;
+    if (g.time >= ECON.doubleAt - 20 && !defending) w.giant += 0.22;
+    // 流派：龟缩的多修建筑，快攻的多出便宜兵
+    if (d.style === 'turtle') { w.tower += 0.1; w.hut += 0.08; w.guard += 0.08; }
+    if (d.style === 'rush') { w.bomber += 0.06; w.cavalry += 0.06; w.plane += 0.05; }
     // 建筑：场上各留一座就够了；老家挨打时图钉塔优先
     for (const b of ['tower', 'hut']) if (mine.some(s => s.type === b)) w[b] = 0;
     if (defending && !mine.some(s => s.type === 'tower')) w.tower += 0.35;

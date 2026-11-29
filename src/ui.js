@@ -1,6 +1,6 @@
 // 游戏中的 HUD：墨水、军衔、兵种卡片、英雄与技能、科技、选中面板、提示、小游戏。
 // 菜单、英雄、军衔、玩法、设置、结算这些整页界面在 screens.js 里。
-import { BEATS, fearedBy, beats, UNITS, UNIT_TYPES, UNIT_KEYS, TEAM, DIFFICULTY, SKILLS, TECHS, MINI, HERO_UP, ECON } from './config.js';
+import { BEATS, fearedBy, beats, deckStyle, UNITS, UNIT_TYPES, UNIT_KEYS, TEAM, DIFFICULTY, SKILLS, TECHS, MINI, HERO_UP, ECON } from './config.js';
 import { makePortrait } from './units.js';
 import { makeIcon } from './art.js';
 import { rankOf, heroPoints } from './save.js';
@@ -343,7 +343,9 @@ export class UI {
     $('foeDeck').classList.toggle('hidden', !foe);
     if (foe) {
       if (!this.foePortraits) this.foePortraits = {};
-      $('foeDeck').innerHTML = '<em>对手卡组</em>' + foe.map(k => {
+      const st = deckStyle(foe);
+      $('foeDeck').title = `对手这一局带的卡：${st.name}流，平均 ${st.avg} 墨水一张`;
+      $('foeDeck').innerHTML = `<em>对手 · ${st.name}</em>` + foe.map(k => {
         const src = this.foePortraits[k] || (this.foePortraits[k] = UNITS[k].spell ? makeIcon(UNITS[k].icon) : makePortrait(k, TEAM.ENEMY));
         const by = this.deckTypes.filter(t => beats(t, k)).map(t => UNITS[t].name);
         return `<i title="${UNITS[k].name}${by.length ? '：你的' + by.join('、') + '克它' : '：你的卡组里没有克它的兵'}" class="${by.length ? 'ok' : 'warn'}"><img src="${src}" alt="${UNITS[k].name}"></i>`;

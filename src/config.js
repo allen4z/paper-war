@@ -25,12 +25,12 @@ export const WORLD = {
   potDeployRadius: 4.0, // 己方墨水瓶周围可部署半径
 };
 
-export const UNIT_TYPES = ['sword', 'archer', 'cavalry', 'tank', 'guard', 'catapult', 'medic', 'mage', 'bomber', 'plane', 'balloon', 'tower', 'hut', 'eraser', 'glue'];
+export const UNIT_TYPES = ['sword', 'archer', 'cavalry', 'tank', 'guard', 'catapult', 'medic', 'mage', 'bomber', 'plane', 'balloon', 'tower', 'hut', 'eraser', 'glue', 'scout', 'giant'];
 // 兵种分类（卡片上的小标签）
 export const UNIT_CATS = { melee: '近战', ranged: '远程', air: '空军', siege: '攻城', support: '支援', building: '建筑', spell: '法术' };
 // 克制关系（界面上显示用，和模拟里“同样墨水对冲谁赢”的结果一致）：谁克谁。被谁克由它反推
 export const BEATS = {
-  sword: ['archer', 'cavalry', 'catapult', 'hut'],
+  sword: ['archer', 'cavalry', 'catapult', 'hut', 'giant', 'scout'],
   archer: ['tank', 'plane', 'balloon'],
   cavalry: ['archer', 'catapult', 'medic', 'mage'],
   tank: ['sword', 'cavalry', 'guard', 'bomber', 'mage', 'tower', 'hut'],
@@ -39,11 +39,13 @@ export const BEATS = {
   medic: [],
   mage: ['sword', 'guard', 'archer', 'plane'],
   bomber: ['sword', 'archer', 'mage'],
-  plane: ['sword', 'cavalry', 'tank', 'guard', 'catapult', 'bomber'],
+  plane: ['sword', 'cavalry', 'tank', 'guard', 'catapult', 'bomber', 'giant'],
   balloon: ['hut'],
   tower: ['plane', 'balloon', 'bomber'],
   hut: [],
-  eraser: ['archer', 'bomber'],
+  eraser: ['archer', 'bomber', 'scout'],
+  scout: [],
+  giant: ['tower', 'hut'],
   glue: ['cavalry', 'bomber'],
 };
 
@@ -59,11 +61,48 @@ export const DEFAULT_DECK = ['sword', 'archer', 'cavalry', 'tank', 'mage', 'towe
 export function validDeck(d) {
   return Array.isArray(d) && d.length === DECK_SIZE && new Set(d).size === DECK_SIZE && d.includes(DECK_CORE) && d.every(k => UNIT_TYPES.includes(k));
 }
-// 电脑随机配一副卡组：剑士 + 至少一个远程（弓手 / 坦克），其余随便
-export function randomDeck(rnd = Math.random) {
-  for (;;) {
-    const d = [DECK_CORE, ...UNIT_TYPES.filter(k => k !== DECK_CORE).sort(() => rnd() - 0.5).slice(0, DECK_SIZE - 1)];
-    if (d.includes('archer') || d.includes('tank')) return UNIT_TYPES.filter(k => d.includes(k));
+// 卡组的流派：看带了什么、平均多少墨水。界面上显示出来，电脑也按自己卡组的流派打
+//   快攻：卡便宜、出得快，前期抢瓶子、不停地压；拖到下半场就吃亏
+//   后期：带着巨人、坦克这些大件，前期守着攒墨水，下半场一波推平
+//   龟缩：图钉塔、折纸屋、盾兵、医疗兵，先守住再说
+export const DECK_STYLES = { rush: '快攻', late: '后期', turtle: '龟缩', mid: '均衡' };
+export function deckStyle(deck) {
+  const d = (deck || []).filter(k => UNITS[k]);
+  const avg = d.length ? d.reduce((n, k) => n + UNITS[k].cost, 0) / d.length : 0;
+  const has = list => list.filter(k => d.includes(k)).length;
+  const key = has(['tower', 'hut', 'guard', 'medic']) >= 3 ? 'turtle' : has(['giant', 'tank', 'balloon', 'catapult']) >= 2 && avg >= 92 ? 'late' : avg <= 76 || has(['scout', 'bomber', 'cavalry', 'plane']) >= 3 ? 'rush' : 'mid';
+  return { key, name: DECK_STYLES[key], avg: Math.round(avg) };
+}
+// 电脑按卡组的流派调整打法（改的是敌军参数：多久来第一波、多久来一次、带多少人）
+export function applyStyle(p, style) {
+  p.style = style;
+  if (style === 'rush') { p.firstAttack *= 0.75; p.attackInterval *= 0.8; p.attackStrength *= 0.9; p.patience *= 0.7; } // 快攻：来得早、来得勤，不等人齐
+  if (style === 'late') { p.firstAttack = Math.max(p.firstAttack, ECON.doubleAt * 0.6); p.attackStrength *= 1.35; p.minAttack += 2; p.keepDefender = true; } // 后期：前面守着攒，下半场一大波
+  if (style === 'turtle') { p.firstAttack *= 1.3; p.attackInterval *= 1.25; p.keepDefender = true; } // 龟缩：先守稳，出击也留人看家
+  return p;
+}
+// 每个流派偏爱哪些卡（配卡组时的权重，没写的是 1）
+const STYLE_PICK = {
+  rush: { scout: 6, bomber: 4, cavalry: 4, plane: 3, glue: 2, archer: 2, giant: 0.1, tank: 0.3, catapult: 0.3, hut: 0.4 },
+  late: { giant: 7, tank: 4, balloon: 3, catapult: 2, medic: 2, mage: 2, scout: 0.3, bomber: 0.4 },
+  turtle: { tower: 7, hut: 5, guard: 4, medic: 4, archer: 2, catapult: 2, scout: 0.4, cavalry: 0.5 },
+  mid: {},
+};
+// 电脑随机配一副卡组：先定流派，再按流派的偏好抽；一定带剑士和至少一个打得到空军的远程
+export function randomDeck(rnd = Math.random, style = null) {
+  const st = style || ['rush', 'late', 'turtle', 'mid'][Math.floor(rnd() * 4)], W = STYLE_PICK[st] || {};
+  for (let tries = 0; ; tries++) {
+    const pool = UNIT_TYPES.filter(k => k !== DECK_CORE), d = [DECK_CORE];
+    while (d.length < DECK_SIZE) {
+      let sum = 0;
+      for (const k of pool) sum += W[k] === undefined ? 1 : W[k];
+      let r = rnd() * sum, pick = pool[pool.length - 1];
+      for (const k of pool) { r -= W[k] === undefined ? 1 : W[k]; if (r <= 0) { pick = k; break; } }
+      d.push(pick);
+      pool.splice(pool.indexOf(pick), 1);
+    }
+    const antiAir = d.includes('archer') || d.includes('mage') || d.includes('tower');
+    if (antiAir && (tries > 30 || st === 'mid' || deckStyle(d).key === st)) return UNIT_TYPES.filter(k => d.includes(k));
   }
 }
 // 出兵快捷键（5 留给英雄）
@@ -146,9 +185,9 @@ export const UNITS = {
   // 图钉塔：摆在自己的部署圈里就不会动的炮台。过一阵子自己散架
   tower: {
     key: 'tower', cat: 'building', name: '图钉塔', squadName: '图钉塔', count: 1, cost: 90, cooldown: 14, strength: 5,
-    hp: 400, dmg: 15, atkInterval: 1.0, atkAnim: 0.35, hitAt: 0.4,
-    range: 6.5, speed: 0, radius: 0.9, acquire: 6.5, spacing: 0, projectile: 'blob', building: true, life: 55,
-    counters: 'plane', hint: '建筑 · 自动开火的炮台', tip: '摆在城堡或自己的墨水瓶旁边守家，天上地下都打；不会动，55 秒后自己散架。怕投石车和坦克',
+    hp: 440, dmg: 18, atkInterval: 1.0, atkAnim: 0.35, hitAt: 0.4,
+    range: 6.5, speed: 0, radius: 0.9, acquire: 6.5, spacing: 0, projectile: 'blob', building: true, life: 60,
+    counters: 'plane', hint: '建筑 · 自动开火的炮台', tip: '摆在城堡或自己的墨水瓶旁边守家，天上地下都打；不会动，60 秒后自己散架。怕投石车和坦克',
   },
   // 折纸屋：隔一会儿走出一个纸剑士
   hut: {
@@ -156,6 +195,20 @@ export const UNITS = {
     hp: 360, dmg: 0, atkInterval: 9, atkAnim: 0.3, hitAt: 0.5,
     range: 0, speed: 0, radius: 0.95, acquire: 0, spacing: 0, building: true, life: 50, spawnEvery: 6,
     counters: '', hint: '建筑 · 源源不断出纸剑士', tip: '每 6 秒走出一个剑士，自己去找最近的敌人；50 秒后散架。摆在前线的墨水瓶旁边最划算，怕投石车',
+  },
+  // 斥候：最便宜的一张卡。打不了架，但跑得快、出得快，开局抢瓶子、偷瓶子都靠它
+  scout: {
+    key: 'scout', cat: 'melee', name: '斥候', squadName: '斥候小队', count: 3, cost: 35, cooldown: 4, strength: 3,
+    hp: 38, dmg: 6, atkInterval: 0.7, atkAnim: 0.36, hitAt: 0.5,
+    range: 1.0, speed: 5.6, radius: 0.32, acquire: 5.0, spacing: 1.3,
+    counters: '', hint: '超低费 · 跑得快，抢瓶子', tip: '35 墨水三个人，4 秒就能再出一队：开局抢瓶子、绕后偷瓶子（缴获里面攒的墨水）最划算。谁都打不过，别拿去硬拼',
+  },
+  // 订书机巨人：最贵的一张卡。不理小兵，一路走到敌方城堡开砸；皮极厚，要一群兵围着才啃得动
+  giant: {
+    key: 'giant', cat: 'siege', name: '巨人', squadName: '订书机巨人', count: 1, cost: 230, cooldown: 28, strength: 10,
+    hp: 1300, dmg: 56, atkInterval: 1.6, atkAnim: 0.6, hitAt: 0.5,
+    range: 1.4, speed: 1.8, radius: 0.95, acquire: 7.0, spacing: 3.2, siege: true,
+    counters: 'base', hint: '大费 · 肉盾攻城，只打城堡和建筑', tip: '画出来就自己朝敌方城堡走，不理会小兵，路上有建筑就先砸建筑。皮极厚，替身后的兵挡枪；前期攒不出来，等「下半场」墨水多了再出。怕一大群剑士和纸飞机围殴',
   },
   // 法术：花墨水，点在战场上任何地方，立刻生效
   eraser: {
@@ -334,26 +387,28 @@ export const ULT_OF = id => HEROES[id].skills[2]; // 每个英雄的第三个技
 const HERO_ARMOR = 0.8;
 // 没写的格子就是 1。行 = 打人的，列 = 挨打的
 export const DMG_MULT = {
-  sword: { archer: 1.15, cavalry: 1.35, tank: 0.38, guard: 0.6, catapult: 1.3, medic: 1.15, mage: 1.15, hero: HERO_ARMOR },
+  sword: { archer: 1.15, cavalry: 1.35, tank: 0.38, guard: 0.6, catapult: 1.3, medic: 1.15, mage: 1.15, giant: 1.3, hero: HERO_ARMOR },
   archer: { cavalry: 0.9, tank: 2.5, guard: 0.45, catapult: 1.2, plane: 1.5, balloon: 1.6, tower: 0.5, hut: 0.5, hero: HERO_ARMOR },
   cavalry: { sword: 0.8, archer: 1.6, tank: 0.35, guard: 0.55, catapult: 1.8, medic: 1.6, mage: 1.6, tower: 0.7, hero: HERO_ARMOR },
   tank: { sword: 1.5, cavalry: 1.35, guard: 1.5, catapult: 1.2, bomber: 1.5, tower: 1.4, hut: 1.4, hero: HERO_ARMOR }, // 溅射对挤成一团的弓手已经很疼，不再加成
   guard: { sword: 1.1, archer: 1.3, cavalry: 1.5, tank: 0.5, catapult: 1.3, medic: 1.2, tower: 1.2, hero: HERO_ARMOR },
   catapult: { sword: 0.8, archer: 0.8, cavalry: 0.6, tank: 1.3, guard: 0.7, medic: 0.8, tower: 2.6, hut: 2.6, hero: 0.6 },
   medic: { tank: 0.5, guard: 0.6, tower: 0.5, hut: 0.5, hero: HERO_ARMOR },
-  mage: { sword: 1.3, guard: 1.4, bomber: 1.5, plane: 1.4, archer: 0.75, tank: 0.5, tower: 0.6, hut: 0.6, hero: HERO_ARMOR },
+  scout: { tank: 0.4, guard: 0.5, giant: 0.5, hero: HERO_ARMOR },
+  giant: { tower: 1.6, hut: 1.6 },
+  mage: { giant: 0.6, sword: 1.3, guard: 1.4, bomber: 1.5, plane: 1.4, archer: 0.75, tank: 0.5, tower: 0.6, hut: 0.6, hero: HERO_ARMOR },
   bomber: { tank: 0.5, cavalry: 0.8, guard: 1.2, mage: 0.8, tower: 0.7, hut: 0.7, hero: 0.6 },
-  plane: { tank: 1.3, catapult: 1.6, medic: 1.3, guard: 0.7, tower: 0.6, hut: 0.8, hero: HERO_ARMOR },
+  plane: { giant: 1.3, tank: 1.3, catapult: 1.6, medic: 1.3, guard: 0.7, tower: 0.6, hut: 0.8, hero: HERO_ARMOR },
   balloon: { tower: 1.6, hut: 1.6 },
   tower: { tank: 0.5, guard: 0.6, plane: 1.6, balloon: 1.5, hero: HERO_ARMOR },
   hut: {},
-  eraser: { tank: 0.6, guard: 0.8, tower: 0.5, hut: 0.5, hero: 0.5 },
+  eraser: { giant: 0.3, tank: 0.6, guard: 0.8, tower: 0.5, hut: 0.5, hero: 0.5 },
   hero: { tank: 0.8, guard: 0.9, catapult: 1.2 },
 };
 export const dmgMult = (a, b) => { const r = DMG_MULT[a]; return r && r[b] !== undefined ? r[b] : 1; };
 
 // 英雄拆城堡很慢（拆家要靠部队）：否则一个英雄单挑箭塔就能把城堡拆了
-export const DMG_VS_BASE = { sword: 1, archer: 0.45, cavalry: 0.8, tank: 1.2, guard: 0.8, catapult: 2.6, medic: 0.3, mage: 0.5, bomber: 1, plane: 0.6, balloon: 2.2, tower: 0, hut: 0, eraser: 0, hero: 0.5 };
+export const DMG_VS_BASE = { sword: 1, archer: 0.45, cavalry: 0.8, tank: 1.2, guard: 0.8, catapult: 2.6, medic: 0.3, mage: 0.5, bomber: 1, plane: 0.6, balloon: 2.2, tower: 0, hut: 0, eraser: 0, scout: 0.6, giant: 1.7, hero: 0.5 };
 
 export const BASE = {
   hp: 1500, // 本体血量。总血量 = 外壳 + 本体 = 2500（和以前一样）
@@ -394,7 +449,8 @@ export const ECON = {
   // 最后一分钟：加时赛前的 60 秒起，双方每秒各多 rushBonus 墨水——收尾阶段兵出得飞快。
   // 是“各加一样多”而不是“各自翻倍”：模拟里按比例翻倍会把领先方的优势也翻倍（领先方最终胜率 58% → 64%），
   // 各加一样多则两边差距不变、落后方相对追近
-  doubleAt: 360,
+  // 4:00 开始（「下半场」）：前期快攻的卡组要在这之前打出优势，大费的卡组熬到这里才出得动巨人和坦克
+  doubleAt: 240,
   rushBonus: 4,
   // 加时赛：对局超过这个秒数后墨水开始干涸，双方城堡每秒失去最大生命的 suddenDps（避免无限僵局）
   suddenDeath: 420,

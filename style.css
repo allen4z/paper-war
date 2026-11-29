@@ -844,3 +844,8 @@ body.portrait #hint, body.portrait #centerTop, body.portrait #selpanel { top: 18
 #inkbox.rush #income { color: #b8860b; font-weight: 700; }
 #inkbox.rush { box-shadow: 0 0 0 3px var(--gold), 3px 5px 0 rgba(43,37,33,0.28); }
 @keyframes rushPulse { 50% { transform: scale(1.08) rotate(-1deg); } }
+
+.deck-note b.style { display: inline-block; padding: 0 7px; border-radius: 8px; color: #fff; background: #7a7f8c; margin-right: 4px; }
+.deck-note b.style.rush { background: #dd6a3f; } .deck-note b.style.late { background: #6a56c4; } .deck-note b.style.turtle { background: #4d7f9a; } .deck-note b.style.mid { background: #5d9a4f; }
+.deck-cards { grid-template-columns: repeat(9, 1fr); }
+body.portrait .deck-cards { grid-template-columns: repeat(6, 1fr); }
