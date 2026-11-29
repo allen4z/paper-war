@@ -802,7 +802,9 @@ export class Game {
       this.fx.ring(x, z, T.r, '#f08a9b', 0.5);
       this.fx.shake(0.1);
       this.sound.play('erase');
-      for (const o of foes) this.hit({ type: 'eraser', team }, o, T.dmg);
+      // 一次最多擦 maxHit 个（离落点最近的）：堆得再多也不会一下全没
+      const near = foes.slice().sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z)).slice(0, T.maxHit || 99);
+      for (const o of near) this.hit({ type: 'eraser', team }, o, T.dmg);
     } else if (type === 'glue') {
       this.zones.push({ kind: 'glue', x, z, r: T.r, t: 0, dur: T.dur, team });
       for (const o of foes) if (!o.T.fly && !o.T.building) o.stun = Math.max(o.stun, T.stun);

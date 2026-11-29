@@ -43,7 +43,7 @@ export const BEATS = {
   balloon: ['hut'],
   tower: ['plane', 'balloon', 'bomber'],
   hut: [],
-  eraser: ['archer', 'mage', 'bomber', 'medic', 'plane'],
+  eraser: ['archer', 'bomber'],
   glue: ['cavalry', 'bomber'],
 };
 
@@ -159,11 +159,11 @@ export const UNITS = {
   },
   // 法术：花墨水，点在战场上任何地方，立刻生效
   eraser: {
-    key: 'eraser', cat: 'spell', name: '橡皮擦', squadName: '橡皮擦', count: 0, cost: 80, cooldown: 16, strength: 0, spell: true, icon: 'erase',
-    r: 2.6, dmg: 58, hint: '法术 · 擦掉一小片', tip: '点哪擦哪：范围里的敌人受到 58 点伤害（对英雄和建筑减半，擦不动城堡）。弓手、法师、爆竹兵、纸飞机一擦就没，剑士能剩一口气',
+    key: 'eraser', cat: 'spell', name: '橡皮擦', squadName: '橡皮擦', count: 0, cost: 65, cooldown: 26, strength: 0, spell: true, icon: 'erase',
+    r: 2.2, dmg: 50, maxHit: 6, hint: '法术 · 擦掉一小片', tip: '点哪擦哪：离落点最近的 6 个敌人各受 50 点伤害（对英雄和建筑减半，擦不动城堡）。弓手、爆竹兵一擦就没，法师、纸飞机和剑士能剩一口气。冷却 26 秒',
   },
   glue: {
-    key: 'glue', cat: 'spell', name: '胶水', squadName: '胶水', count: 0, cost: 55, cooldown: 12, strength: 0, spell: true, icon: 'glue',
+    key: 'glue', cat: 'spell', name: '胶水', squadName: '胶水', count: 0, cost: 45, cooldown: 12, strength: 0, spell: true, icon: 'glue',
     r: 3.0, stun: 1.6, dur: 6, hint: '法术 · 粘住一片敌人', tip: '点哪粘哪：范围里的敌人先被粘住 1.6 秒，之后 6 秒走不快。拦冲锋的骑兵和爆竹兵、掩护撤退都好用；粘不住天上飞的',
   },
 };
