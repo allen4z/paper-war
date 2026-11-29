@@ -13,6 +13,7 @@
 //   node tools/sim.mjs check                      冒烟检查：每张地图、每位英雄都能把一局打完，不报错
 import { makeGame, Commander, config, maps } from './headless.mjs';
 
+const FIGHTERS = config.UNIT_TYPES.filter(k => !config.UNITS[k].spell && !config.UNITS[k].building && k !== 'balloon'); // 对冲只看会打架的兵
 const { UNITS, UNIT_TYPES, HERO_IDS, HEROES, HERO_UP, DIFFICULTY, aiParamsForRank } = config;
 const { MAPS, MAP_IDS } = maps;
 const { game } = makeGame();
@@ -59,7 +60,10 @@ function match(o = {}) {
   const pa = { ...mk(), bias: o.biasA || null }, pb = { ...mk(), bias: o.biasB || null };
   const heroA = o.heroA || HERO_IDS[Math.floor(Math.random() * HERO_IDS.length)], heroB = o.heroB || HERO_IDS[Math.floor(Math.random() * HERO_IDS.length)];
   // o.decks：两边各随机配一副卡组（不给就是全部兵种都能出）
-  const deckA = o.decks ? config.randomDeck() : undefined, deckB = o.decks ? config.randomDeck() : undefined;
+  // CORE=0：试验“剑士不是必带”——纯随机 6 张，只要求至少两种能在地上打架的兵
+  const freeDeck = () => { for (;;) { const d = UNIT_TYPES.slice().sort(() => Math.random() - 0.5).slice(0, config.DECK_SIZE); if (d.filter(k => !UNITS[k].spell && !UNITS[k].building && !UNITS[k].fly && k !== 'medic' && k !== 'catapult').length >= 2) return d; } };
+  const mkDeck = process.env.CORE === '0' ? freeDeck : config.randomDeck;
+  const deckA = o.decks ? mkDeck() : undefined, deckB = o.decks ? mkDeck() : undefined;
   game.reset({ map: o.map || 'classic', heroId: heroA, heroUp: upFor(heroA), heroLevel: lvl, aiParams: pb, deck: deckA, mp: { role: 'host', map: o.map || 'classic', foe: { id: heroB, up: upFor(heroB), level: lvl, deck: deckB } } });
   const ca = new Commander(game, pa, 0), cb = new Commander(game, pb, 1);
   // lead：开局 90 秒时谁的墨水收入高（抢到了更多的墨水瓶）；用来看“先占营地的一方”最后赢了多少
@@ -100,9 +104,9 @@ const t0 = performance.now();
 if (mode === 'duel') {
   const n = N || 6;
   console.log(`同样 600 墨水对冲，每组 ${n} 场。格子里是「行」对「列」的平均剩余优势（+ 行赢，- 列赢）`);
-  console.log('         ' + UNIT_TYPES.map(k => UNITS[k].name.padStart(5)).join(' '));
-  for (const a of UNIT_TYPES) {
-    const row = UNIT_TYPES.map(b => {
+  console.log('         ' + FIGHTERS.map(k => UNITS[k].name.padStart(5)).join(' '));
+  for (const a of FIGHTERS) {
+    const row = FIGHTERS.map(b => {
       let s = 0;
       for (let i = 0; i < n; i++) s += duel(a, b);
       return ((s / n) * 100).toFixed(0).padStart(6);
@@ -180,9 +184,9 @@ if (mode === 'duel') {
   // 小兵打英雄：一位 1 级、没点天赋的英雄（会放技能）对 INK 墨水的某个兵种，看英雄赢了几成、赢的时候还剩多少血
   const n = N || 10, ink = +(process.env.INK || 220);
   console.log(`英雄（1 级、没有天赋、召唤价 110～120）对 ${ink} 墨水的兵，每格 ${n} 场。格子里：英雄胜率 / 赢的时候平均剩余生命`);
-  console.log('           ' + UNIT_TYPES.filter(k => k !== 'medic').map(k => UNITS[k].name.padStart(8)).join(''));
+  console.log('           ' + FIGHTERS.filter(k => k !== 'medic').map(k => UNITS[k].name.padStart(8)).join(''));
   for (const h of HERO_IDS) {
-    const row = UNIT_TYPES.filter(k => k !== 'medic').map(k => {
+    const row = FIGHTERS.filter(k => k !== 'medic').map(k => {
       let w = 0, hp = 0;
       for (let i = 0; i < n; i++) {
         game.reset({ map: 'arena', heroId: h, heroUp: {}, heroLevel: 1 });

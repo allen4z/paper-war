@@ -1,6 +1,6 @@
 // 整页界面（一本“作业本”）：主页 / 英雄 / 军衔 / 玩法 / 设置 / 本局结算。
 // 菜单里它一直开着；对局中打开会自动暂停；结算也是其中的一页。
-import { beats, DECK_SIZE, DECK_CORE, validDeck, UNITS, UNIT_TYPES, HEROES, HERO_IDS, HERO_UP, SKILLS, TECHS, DIFFICULTY, THEMES, RANKS, BASE } from './config.js';
+import { beats, DECK_SIZE, DECK_CORE, validDeck, UNIT_CATS, UNITS, UNIT_TYPES, HEROES, HERO_IDS, HERO_UP, SKILLS, TECHS, DIFFICULTY, THEMES, RANKS, BASE } from './config.js';
 import { makePortrait } from './units.js';
 import { makeIcon } from './art.js';
 import { rankOf, heroLevel, heroXpFor, heroPoints, HERO_MAX_LEVEL } from './save.js';
@@ -63,7 +63,7 @@ export class Screens {
   }
 
   portrait(vtype) {
-    if (!this.portraits[vtype]) this.portraits[vtype] = makePortrait(vtype, 0);
+    if (!this.portraits[vtype]) this.portraits[vtype] = UNITS[vtype] && UNITS[vtype].spell ? makeIcon(UNITS[vtype].icon) : makePortrait(vtype, 0);
     return this.portraits[vtype];
   }
   icon(k) {
@@ -224,10 +224,10 @@ export class Screens {
             }).join('')}<button type="button" class="map-card rnd${save.map === 'random' ? ' on' : ''}" data-act="map" data-map="random" title="每局随机抽一张地图"><span class="dice">?</span><b>随机</b><i>每局换一张</i></button></div>
           </div>
           <div class="block">
-            <div class="block-h"><b>出战卡组</b><span>${save.deck.length} / ${DECK_SIZE} · 剑士必带，其余 6 个里挑 ${DECK_SIZE - 1} 个；对手带什么开局会亮出来</span></div>
+            <div class="block-h"><b>出战卡组</b><span>${save.deck.length} / ${DECK_SIZE} · 剑士必带，其余 ${UNIT_TYPES.length - 1} 个里挑 ${DECK_SIZE - 1} 个；对手带什么开局会亮出来</span></div>
             <div class="deck-cards">${UNIT_TYPES.map(k => {
               const U = UNITS[k], on = save.deck.includes(k);
-              return `<button type="button" class="deck-card${on ? ' on' : ''}${k === DECK_CORE ? ' core' : ''}" data-act="deck" data-unit="${k}" title="${U.hint} · ${U.tip}"><img src="${this.portrait(k)}" alt=""><b>${U.name}</b><i>${k === DECK_CORE ? '必带' : U.cost}</i></button>`;
+              return `<button type="button" class="deck-card${on ? ' on' : ''}${k === DECK_CORE ? ' core' : ''}" data-act="deck" data-unit="${k}" title="${U.hint} · ${U.tip}"><em class="cat ${U.cat}">${UNIT_CATS[U.cat]}</em><img src="${this.portrait(k)}" alt=""><b>${U.name}</b><i>${k === DECK_CORE ? '必带' : U.cost}</i></button>`;
             }).join('')}</div>
             <div class="deck-note">${this.deckNote(save.deck)}</div>
           </div>
@@ -257,10 +257,11 @@ export class Screens {
   // 卡组的短评：哪些兵种没有东西克
   deckNote(deck) {
     if (deck.length < DECK_SIZE) return `还差 ${DECK_SIZE - deck.length} 个兵种`;
-    const open = UNIT_TYPES.filter(k => k !== 'medic' && k !== 'catapult' && !deck.some(t => beats(t, k)));
+    const open = ['sword', 'archer', 'cavalry', 'tank', 'guard', 'mage', 'plane', 'balloon'].filter(k => !deck.some(t => beats(t, k)));
     const tips = [];
     if (open.length) tips.push(`<b class="warn">没有能克${open.map(k => UNITS[k].name).join('、')}的兵</b>`);
-    if (!deck.includes('catapult') && !deck.includes('tank')) tips.push('拆城堡会比较慢（没带投石车或坦克）');
+    if (!deck.some(t => UNITS[t].range >= 2.5 && UNITS[t].projectile !== 'shell')) tips.push('<b class="warn">没有打得到空军的兵（弓手 / 法师 / 图钉塔）</b>');
+    if (!deck.includes('catapult') && !deck.includes('tank') && !deck.includes('balloon')) tips.push('拆城堡会比较慢（没带投石车、坦克或墨水气球）');
     return tips.length ? tips.join(' · ') : '克制关系都覆盖到了';
   }
 
@@ -409,12 +410,13 @@ export class Screens {
   render_howto() {
     const save = this.app.save;
     const tab = HOWTO_TABS.some(([k]) => k === this.howtoTab) ? this.howtoTab : 'basic';
+    const MX = UNIT_TYPES.filter(k => k !== 'hut' && k !== 'medic'); // 克制表里列出来的
     let body = '';
     if (tab === 'basic') body = `
       <div class="how-grid">
         <div><h4>目标</h4><p>拆掉红色的敌方城堡（总共 ${BASE.shell + BASE.hp} 血：外壳 ${BASE.shell} + 本体 ${BASE.hp}，自带一座会自动开火的箭塔），同时守住自己的蓝色城堡。</p></div>
         <div><h4>墨水</h4><p>唯一的资源，随时间增加。地图上有几个墨水瓶（看地图，2～5 个），让部队站进虚线圈 4 秒即可占领，每个 +1.6/秒（正中间戴金盖子的大瓶子 +2.6/秒；<b>瓶子越多，后面的给得越少</b>：第二个只算 80%、第三个 60%……），还能在瓶子旁直接出兵。部队数量没有上限。</p></div>
-        <div><h4>出战卡组</h4><p>一局只能带 5 个兵种：剑士必带，其余 6 个里挑 4 个，在主页上选。对手带了什么，开局会亮在右上角——<b>绿框</b>是你带了能克它的兵，<b>红框</b>是你的卡组里没有克它的。看对手带什么再决定多出哪种兵。</p></div>
+        <div><h4>出战卡组</h4><p>一局只能带 6 张卡（近战、远程、空军、攻城、建筑、法术都算）：剑士必带，其余 14 张里挑 5 张，在主页上选。对手带了什么，开局会亮在右上角——<b>绿框</b>是你带了能克它的兵，<b>红框</b>是你的卡组里没有克它的。看对手带什么再决定多出哪种兵。</p></div>
         <div><h4>出兵</h4><p>点兵种卡片（或按 1～4、6～8），再在蓝色虚线圈里点一下。按住 Shift 可以连续部署。</p></div>
         <div><h4>翻盘：偷瓶子</h4><p>墨水瓶被占着的时候会慢慢攒下一笔墨水（每秒 0.6，最多 70）。<b>把对手的瓶子抢过来，这笔墨水就归你</b>——对手占得越久越值得偷。落后的时候别硬碰硬：派一队骑兵或开着潜行（T）的小队绕到对手后方的瓶子，抢一个就能回一大口血，对手的收入也跟着掉。</p></div>
         <div><h4>指挥</h4><p>左键点选，右键点地面移动、点敌人集火；空地上拖动框选。<b>右键点没有敌人的空地 = 撤</b>：部队放下手里的目标直接走，到地方之前不接战也不还手；点在敌人身边（或直接点敌人）则是走过去打。隔着墙或河够不着的敌人，近战兵不会去追；被对面隔墙打了会整队绕路过去。部队只在身边不远处接战，站定的弓手和坦克只在射程内开火。</p></div>
@@ -431,10 +433,10 @@ export class Screens {
     else if (tab === 'units') body = `
       <div class="unit-grid">${UNIT_TYPES.map(k => {
         const U = UNITS[k];
-        return `<div class="unit-card"><img src="${this.portrait(k)}" alt=""><b>${U.squadName}</b><div class="crs">${this.app.ui.counterHTML(k)}</div><p>${U.tip}</p><em>${U.count} 个 · ${U.cost} 墨水</em></div>`;
+        return `<div class="unit-card"><em class="cat ${U.cat}">${UNIT_CATS[U.cat]}</em><img src="${this.portrait(k)}" alt=""><b>${U.squadName}</b><div class="crs">${this.app.ui.counterHTML(k)}</div><p>${U.tip}</p><em>${U.spell ? '法术' : U.building ? '建筑' : U.count + ' 个'} · ${U.cost} 墨水</em></div>`;
       }).join('')}</div>
       <div class="matrix-wrap"><b>克制表</b><span>横着看：这一行的兵打这一列的兵。<i class="g">绿 = 克制</i> <i class="r">红 = 被克</i>。对局里选中部队（或点了兵种卡片）时，敌人脚下也会亮绿圈 / 红圈。</span>
-        <table class="matrix"><tr><th></th>${UNIT_TYPES.map(k => `<th><img src="${this.portrait(k)}" alt=""><em>${UNITS[k].name}</em></th>`).join('')}</tr>${UNIT_TYPES.map(a => `<tr><th><img src="${this.portrait(a)}" alt=""><em>${UNITS[a].name}</em></th>${UNIT_TYPES.map(b => `<td class="${a === b ? 'self' : beats(a, b) ? 'g' : beats(b, a) ? 'r' : ''}">${a === b ? '' : beats(a, b) ? '克' : beats(b, a) ? '怕' : '·'}</td>`).join('')}</tr>`).join('')}</table></div>
+        <table class="matrix"><tr><th></th>${MX.map(k => `<th><img src="${this.portrait(k)}" alt=""><em>${UNITS[k].name}</em></th>`).join('')}</tr>${MX.map(a => `<tr><th><img src="${this.portrait(a)}" alt=""><em>${UNITS[a].name}</em></th>${MX.map(b => `<td class="${a === b ? 'self' : beats(a, b) ? 'g' : beats(b, a) ? 'r' : ''}">${a === b ? '' : beats(a, b) ? '克' : beats(b, a) ? '怕' : '·'}</td>`).join('')}</tr>`).join('')}</table></div>
       <div class="tech-row">${Object.keys(TECHS).map(k => { const T = TECHS[k]; return `<div><img src="${this.icon(T.icon)}" alt=""><b>${T.name}</b><span>${T.desc} ${T.per} / 级，${T.costs.length} 级</span></div>`; }).join('')}</div>`;
     else if (tab === 'heroes') body = `
       <div class="hero-grid">${HERO_IDS.map(k => {

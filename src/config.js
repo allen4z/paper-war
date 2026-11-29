@@ -25,24 +25,36 @@ export const WORLD = {
   potDeployRadius: 4.0, // 己方墨水瓶周围可部署半径
 };
 
-export const UNIT_TYPES = ['sword', 'archer', 'cavalry', 'tank', 'guard', 'catapult', 'medic'];
+export const UNIT_TYPES = ['sword', 'archer', 'cavalry', 'tank', 'guard', 'catapult', 'medic', 'mage', 'bomber', 'plane', 'balloon', 'tower', 'hut', 'eraser', 'glue'];
+// 兵种分类（卡片上的小标签）
+export const UNIT_CATS = { melee: '近战', ranged: '远程', air: '空军', siege: '攻城', support: '支援', building: '建筑', spell: '法术' };
 // 克制关系（界面上显示用，和模拟里“同样墨水对冲谁赢”的结果一致）：谁克谁。被谁克由它反推
 export const BEATS = {
-  sword: ['archer', 'cavalry', 'catapult'],
-  archer: ['tank'],
-  cavalry: ['archer', 'catapult', 'medic'],
-  tank: ['sword', 'cavalry', 'guard'],
-  guard: ['archer', 'cavalry'],
-  catapult: [],
+  sword: ['archer', 'cavalry', 'catapult', 'hut'],
+  archer: ['tank', 'plane', 'balloon'],
+  cavalry: ['archer', 'catapult', 'medic', 'mage'],
+  tank: ['sword', 'cavalry', 'guard', 'bomber', 'mage', 'tower', 'hut'],
+  guard: ['archer', 'cavalry', 'sword', 'tower'],
+  catapult: ['tower', 'hut'],
   medic: [],
+  mage: ['sword', 'guard', 'archer', 'plane'],
+  bomber: ['sword', 'archer', 'mage'],
+  plane: ['sword', 'cavalry', 'tank', 'guard', 'catapult', 'bomber'],
+  balloon: ['hut'],
+  tower: ['plane', 'balloon', 'bomber'],
+  hut: [],
+  eraser: ['archer', 'mage', 'bomber', 'medic', 'plane'],
+  glue: ['cavalry', 'bomber'],
 };
+
+
 export const beats = (a, b) => !!BEATS[a] && BEATS[a].includes(b);
 export const fearedBy = t => Object.keys(BEATS).filter(k => BEATS[k].includes(t));
 // 出战卡组：开局前挑 DECK_SIZE 个兵种带上场，这一局只能出这几种。
 // 剑士是基础兵，必带（模拟里不带剑士的一方胜率只有一成：它是唯一便宜的主力），其余 6 个里挑 4 个
 export const DECK_CORE = 'sword';
-export const DECK_SIZE = 5;
-export const DEFAULT_DECK = ['sword', 'archer', 'cavalry', 'tank', 'guard'];
+export const DECK_SIZE = 6;
+export const DEFAULT_DECK = ['sword', 'archer', 'cavalry', 'tank', 'mage', 'tower'];
 // 一副能用的卡组：兵种不重复、数量对、带着剑士
 export function validDeck(d) {
   return Array.isArray(d) && d.length === DECK_SIZE && new Set(d).size === DECK_SIZE && d.includes(DECK_CORE) && d.every(k => UNIT_TYPES.includes(k));
@@ -55,53 +67,104 @@ export function randomDeck(rnd = Math.random) {
   }
 }
 // 出兵快捷键（5 留给英雄）
-export const UNIT_KEYS = ['1', '2', '3', '4', '6', '7', '8'];
+export const UNIT_KEYS = ['1', '2', '3', '4', '6', '7', '8', '9'];
 
 export const UNITS = {
   sword: {
-    key: 'sword', name: '剑士', squadName: '剑士小队', count: 5, cost: 50, cooldown: 5, strength: 5,
-    hp: 66, dmg: 11, atkInterval: 0.8, atkAnim: 0.42, hitAt: 0.5,
+    key: 'sword', cat: 'melee', name: '剑士', squadName: '剑士小队', count: 5, cost: 55, cooldown: 6, strength: 5,
+    hp: 58, dmg: 10, atkInterval: 0.8, atkAnim: 0.42, hitAt: 0.5,
     range: 1.0, speed: 3.6, radius: 0.36, acquire: 6.0, spacing: 1.15,
     counters: 'archer', hint: '近战 · 克制弓手、骑兵', tip: '便宜又快，贴身冲垮弓手，也能把骑兵拽下马',
   },
   archer: {
-    key: 'archer', name: '弓手', squadName: '弓手小队', count: 4, cost: 70, cooldown: 7, strength: 5,
-    hp: 38, dmg: 10, atkInterval: 1.25, atkAnim: 0.6, hitAt: 0.55,
+    key: 'archer', cat: 'ranged', name: '弓手', squadName: '弓手小队', count: 4, cost: 70, cooldown: 7, strength: 5,
+    hp: 42, dmg: 10, atkInterval: 1.25, atkAnim: 0.6, hitAt: 0.55,
     range: 7.5, speed: 3.1, radius: 0.34, acquire: 8.0, spacing: 1.5, projectile: 'arrow',
     counters: 'tank', hint: '远程 · 克制坦克', tip: '射程远，站定以后只在射程内开火；被近身就危险',
   },
   cavalry: {
-    key: 'cavalry', name: '骑兵', squadName: '骑兵小队', count: 3, cost: 90, cooldown: 9, strength: 6,
+    key: 'cavalry', cat: 'melee', name: '骑兵', squadName: '骑兵小队', count: 3, cost: 90, cooldown: 9, strength: 6,
     hp: 115, dmg: 17, atkInterval: 0.9, atkAnim: 0.45, hitAt: 0.45,
     range: 1.15, speed: 6.2, radius: 0.45, acquire: 7.0, spacing: 2.0, charge: 2.5,
     counters: 'archer', hint: '快速冲锋 · 克制弓手', tip: '跑得飞快，冲刺后的第一击伤害×2.5；怕剑士和坦克',
   },
   tank: {
-    key: 'tank', name: '纸坦克', squadName: '坦克', count: 1, cost: 140, cooldown: 16, strength: 7,
+    key: 'tank', cat: 'ranged', name: '纸坦克', squadName: '坦克', count: 1, cost: 140, cooldown: 16, strength: 7,
     hp: 480, dmg: 30, atkInterval: 2.4, atkAnim: 0.55, hitAt: 0.35,
     range: 8.5, speed: 1.9, radius: 0.95, acquire: 9.0, spacing: 3.2,
     projectile: 'shell', splash: 1.5, counters: 'sword', hint: '重甲溅射 · 克制剑士、骑兵', tip: '溅射炮弹，但走得慢',
   },
   // 盾兵：扛线的。弓箭、箭塔、骑兵冲锋打在盾上都要打折，自己的输出很低；怕坦克的溅射
   guard: {
-    key: 'guard', name: '盾兵', squadName: '盾兵小队', count: 3, cost: 75, cooldown: 8, strength: 6,
+    key: 'guard', cat: 'melee', name: '盾兵', squadName: '盾兵小队', count: 3, cost: 75, cooldown: 8, strength: 6,
     hp: 190, dmg: 11, atkInterval: 1.0, atkAnim: 0.45, hitAt: 0.5,
     range: 1.2, speed: 3.0, radius: 0.42, acquire: 6.0, spacing: 1.3,
     counters: 'archer', hint: '举盾扛线 · 克制弓手、骑兵，不怕箭塔', tip: '弓箭和箭塔打在盾上只有一半伤害，骑兵冲不动它；输出很低，怕坦克的溅射',
   },
   // 投石车：攻城用。射程比箭塔远、拆城堡特别快，但打不准会动的兵，被近身就完了
   catapult: {
-    key: 'catapult', name: '投石车', squadName: '投石车', count: 1, cost: 130, cooldown: 18, strength: 5,
+    key: 'catapult', cat: 'siege', name: '投石车', squadName: '投石车', count: 1, cost: 130, cooldown: 18, strength: 5,
     hp: 170, dmg: 44, atkInterval: 3.6, atkAnim: 0.7, hitAt: 0.45,
     range: 10.5, speed: 1.7, radius: 0.85, acquire: 11.0, spacing: 3.0,
     projectile: 'shell', splash: 1.3, shellSpeed: 7.5, counters: 'base', hint: '攻城 · 射程比箭塔远', tip: '站在箭塔够不着的地方拆城堡；纸团飞得慢，打不中会动的兵，被骑兵近身就完了',
   },
   // 医疗兵：身边的友军持续回血（多个医疗兵不叠加），自己几乎不会打架
   medic: {
-    key: 'medic', name: '医疗兵', squadName: '医疗小队', count: 2, cost: 80, cooldown: 12, strength: 3,
+    key: 'medic', cat: 'support', name: '医疗兵', squadName: '医疗小队', count: 2, cost: 80, cooldown: 12, strength: 3,
     hp: 60, dmg: 6, atkInterval: 1.3, atkAnim: 0.5, hitAt: 0.4,
     range: 6.0, speed: 3.3, radius: 0.34, acquire: 7.0, spacing: 1.5, projectile: 'blob',
     heal: 6, healR: 3.6, counters: '', hint: '治疗 · 身边友军持续回血', tip: '跟在前排后面，3.6 格内的友军每秒回 6 点生命（不叠加）；自己很脆，要保护好',
+  },
+  // 钢笔法师：墨水弹落地炸一小片，专治扎堆的小兵；打得着天上的。很脆
+  mage: {
+    key: 'mage', cat: 'ranged', name: '法师', squadName: '钢笔法师', count: 2, cost: 95, cooldown: 11, strength: 5,
+    hp: 58, dmg: 26, atkInterval: 1.8, atkAnim: 0.55, hitAt: 0.45,
+    range: 6.5, speed: 3.0, radius: 0.34, acquire: 7.5, spacing: 1.6, projectile: 'blob', splash: 1.7,
+    counters: 'sword', hint: '范围魔法 · 克制扎堆的小兵和空军', tip: '墨水弹落地溅一片，剑士、盾兵、爆竹兵挤在一起就一锅端，也打得着天上的；射程比弓手短，被骑兵近身就没了',
+  },
+  // 爆竹兵：冲进人堆把自己点了。便宜，一换多
+  bomber: {
+    key: 'bomber', cat: 'melee', name: '爆竹兵', squadName: '爆竹小队', count: 3, cost: 60, cooldown: 8, strength: 4,
+    hp: 42, dmg: 46, atkInterval: 0.5, atkAnim: 0.3, hitAt: 0.6,
+    range: 0.9, speed: 4.6, radius: 0.34, acquire: 6.5, spacing: 1.4, splash: 1.8, suicide: true,
+    counters: 'sword', hint: '自爆 · 冲进人堆炸一片', tip: '贴到敌人身上就炸，一片都吃伤害，自己也没了；跑到一半被射死就白给，别往坦克和法师脸上送',
+  },
+  // 纸飞机：天上飞的。地面近战够不着它，山、墙、河都拦不住；只有远程、法师、图钉塔、英雄打得到
+  plane: {
+    key: 'plane', cat: 'air', name: '纸飞机', squadName: '纸飞机中队', count: 3, cost: 85, cooldown: 10, strength: 5,
+    hp: 55, dmg: 9, atkInterval: 0.9, atkAnim: 0.4, hitAt: 0.5,
+    range: 1.5, speed: 5.0, radius: 0.4, acquire: 7.0, spacing: 1.7, fly: true,
+    counters: 'catapult', hint: '空军 · 地面近战打不到', tip: '直线飞过山、墙和河，俯冲啄地面上的兵；剑士、骑兵、盾兵、坦克都够不着它，但弓手、法师、图钉塔几下就能打下来。不能占墨水瓶',
+  },
+  // 墨水气球：慢吞吞飘向城堡和建筑，往下扔墨水弹。不理小兵
+  balloon: {
+    key: 'balloon', cat: 'air', name: '墨水气球', squadName: '墨水气球', count: 1, cost: 125, cooldown: 16, strength: 5,
+    hp: 300, dmg: 62, atkInterval: 2.6, atkAnim: 0.6, hitAt: 0.5,
+    range: 1.3, speed: 2.3, radius: 0.8, acquire: 8.0, spacing: 3.0, fly: true, siege: true,
+    counters: 'base', hint: '空中攻城 · 只打城堡和建筑', tip: '飘过一切地形直奔城堡，不理会小兵，地面近战也够不着它；飞得慢，要靠弓手、法师、图钉塔或箭塔把它打下来。不能占墨水瓶',
+  },
+  // 图钉塔：摆在自己的部署圈里就不会动的炮台。过一阵子自己散架
+  tower: {
+    key: 'tower', cat: 'building', name: '图钉塔', squadName: '图钉塔', count: 1, cost: 90, cooldown: 14, strength: 5,
+    hp: 400, dmg: 15, atkInterval: 1.0, atkAnim: 0.35, hitAt: 0.4,
+    range: 6.5, speed: 0, radius: 0.9, acquire: 6.5, spacing: 0, projectile: 'blob', building: true, life: 55,
+    counters: 'plane', hint: '建筑 · 自动开火的炮台', tip: '摆在城堡或自己的墨水瓶旁边守家，天上地下都打；不会动，55 秒后自己散架。怕投石车和坦克',
+  },
+  // 折纸屋：隔一会儿走出一个纸剑士
+  hut: {
+    key: 'hut', cat: 'building', name: '折纸屋', squadName: '折纸屋', count: 1, cost: 100, cooldown: 18, strength: 4,
+    hp: 360, dmg: 0, atkInterval: 9, atkAnim: 0.3, hitAt: 0.5,
+    range: 0, speed: 0, radius: 0.95, acquire: 0, spacing: 0, building: true, life: 50, spawnEvery: 6,
+    counters: '', hint: '建筑 · 源源不断出纸剑士', tip: '每 6 秒走出一个剑士，自己去找最近的敌人；50 秒后散架。摆在前线的墨水瓶旁边最划算，怕投石车',
+  },
+  // 法术：花墨水，点在战场上任何地方，立刻生效
+  eraser: {
+    key: 'eraser', cat: 'spell', name: '橡皮擦', squadName: '橡皮擦', count: 0, cost: 80, cooldown: 16, strength: 0, spell: true, icon: 'erase',
+    r: 2.6, dmg: 58, hint: '法术 · 擦掉一小片', tip: '点哪擦哪：范围里的敌人受到 58 点伤害（对英雄和建筑减半，擦不动城堡）。弓手、法师、爆竹兵、纸飞机一擦就没，剑士能剩一口气',
+  },
+  glue: {
+    key: 'glue', cat: 'spell', name: '胶水', squadName: '胶水', count: 0, cost: 55, cooldown: 12, strength: 0, spell: true, icon: 'glue',
+    r: 3.0, stun: 1.6, dur: 6, hint: '法术 · 粘住一片敌人', tip: '点哪粘哪：范围里的敌人先被粘住 1.6 秒，之后 6 秒走不快。拦冲锋的骑兵和爆竹兵、掩护撤退都好用；粘不住天上飞的',
   },
 };
 
@@ -269,18 +332,28 @@ export const ULT_OF = id => HEROES[id].skills[2]; // 每个英雄的第三个技
 // 盾兵：弓箭和骑兵冲锋打在盾上打折，怕坦克；投石车打兵不行、谁近身都能拆了它；医疗兵谁都打不过
 // 英雄受到小兵的伤害统一打折——这是英雄“耐打”的主要来源。原来是 0.65：一个英雄能单挑两倍于自己身价的兵，现在 0.8
 const HERO_ARMOR = 0.8;
+// 没写的格子就是 1。行 = 打人的，列 = 挨打的
 export const DMG_MULT = {
-  sword: { sword: 1, archer: 1.15, cavalry: 1.35, tank: 0.38, guard: 0.6, catapult: 1.3, medic: 1.15, hero: HERO_ARMOR },
-  archer: { sword: 1, archer: 1, cavalry: 0.9, tank: 2.5, guard: 0.45, catapult: 1.2, medic: 1, hero: HERO_ARMOR },
-  cavalry: { sword: 0.8, archer: 1.6, cavalry: 1, tank: 0.35, guard: 0.55, catapult: 1.8, medic: 1.6, hero: HERO_ARMOR },
-  tank: { sword: 1.5, archer: 1.0, cavalry: 1.35, tank: 1, guard: 1.5, catapult: 1.2, medic: 1, hero: HERO_ARMOR }, // 溅射对挤成一团的弓手已经很疼，不再加成
-  guard: { sword: 1.1, archer: 1.3, cavalry: 1.5, tank: 0.5, guard: 1, catapult: 1.3, medic: 1.2, hero: HERO_ARMOR },
-  catapult: { sword: 0.8, archer: 0.8, cavalry: 0.6, tank: 1.3, guard: 0.7, catapult: 1, medic: 0.8, hero: 0.6 },
-  medic: { sword: 1, archer: 1, cavalry: 1, tank: 0.5, guard: 0.6, catapult: 1, medic: 1, hero: HERO_ARMOR },
-  hero: { sword: 1, archer: 1, cavalry: 1, tank: 0.8, guard: 0.9, catapult: 1.2, medic: 1, hero: 1 },
+  sword: { archer: 1.15, cavalry: 1.35, tank: 0.38, guard: 0.6, catapult: 1.3, medic: 1.15, mage: 1.15, hero: HERO_ARMOR },
+  archer: { cavalry: 0.9, tank: 2.5, guard: 0.45, catapult: 1.2, plane: 1.5, balloon: 1.6, tower: 0.5, hut: 0.5, hero: HERO_ARMOR },
+  cavalry: { sword: 0.8, archer: 1.6, tank: 0.35, guard: 0.55, catapult: 1.8, medic: 1.6, mage: 1.6, tower: 0.7, hero: HERO_ARMOR },
+  tank: { sword: 1.5, cavalry: 1.35, guard: 1.5, catapult: 1.2, bomber: 1.5, tower: 1.4, hut: 1.4, hero: HERO_ARMOR }, // 溅射对挤成一团的弓手已经很疼，不再加成
+  guard: { sword: 1.1, archer: 1.3, cavalry: 1.5, tank: 0.5, catapult: 1.3, medic: 1.2, tower: 1.2, hero: HERO_ARMOR },
+  catapult: { sword: 0.8, archer: 0.8, cavalry: 0.6, tank: 1.3, guard: 0.7, medic: 0.8, tower: 2.6, hut: 2.6, hero: 0.6 },
+  medic: { tank: 0.5, guard: 0.6, tower: 0.5, hut: 0.5, hero: HERO_ARMOR },
+  mage: { sword: 1.3, guard: 1.4, bomber: 1.5, plane: 1.4, archer: 0.75, tank: 0.5, tower: 0.6, hut: 0.6, hero: HERO_ARMOR },
+  bomber: { tank: 0.5, cavalry: 0.8, guard: 1.2, mage: 0.8, tower: 0.7, hut: 0.7, hero: 0.6 },
+  plane: { tank: 1.3, catapult: 1.6, medic: 1.3, guard: 0.7, tower: 0.6, hut: 0.8, hero: HERO_ARMOR },
+  balloon: { tower: 1.6, hut: 1.6 },
+  tower: { tank: 0.5, guard: 0.6, plane: 1.6, balloon: 1.5, hero: HERO_ARMOR },
+  hut: {},
+  eraser: { tank: 0.6, guard: 0.8, tower: 0.5, hut: 0.5, hero: 0.5 },
+  hero: { tank: 0.8, guard: 0.9, catapult: 1.2 },
 };
+export const dmgMult = (a, b) => { const r = DMG_MULT[a]; return r && r[b] !== undefined ? r[b] : 1; };
+
 // 英雄拆城堡很慢（拆家要靠部队）：否则一个英雄单挑箭塔就能把城堡拆了
-export const DMG_VS_BASE = { sword: 1, archer: 0.45, cavalry: 0.8, tank: 1.2, guard: 0.8, catapult: 2.6, medic: 0.3, hero: 0.5 };
+export const DMG_VS_BASE = { sword: 1, archer: 0.45, cavalry: 0.8, tank: 1.2, guard: 0.8, catapult: 2.6, medic: 0.3, mage: 0.5, bomber: 1, plane: 0.6, balloon: 2.2, tower: 0, hut: 0, eraser: 0, hero: 0.5 };
 
 export const BASE = {
   hp: 1500, // 本体血量。总血量 = 外壳 + 本体 = 2500（和以前一样）

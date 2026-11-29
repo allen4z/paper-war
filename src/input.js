@@ -208,7 +208,7 @@ export class InputController {
     for (const u of this.app.game.units) {
       if (!u.alive) continue;
       const big = u.type === 'tank' || u.type === 'catapult';
-      this.sphere.center.set(u.x, big ? 0.7 : u.isHero ? 1.2 : 0.95, u.z);
+      this.sphere.center.set(u.x, (big ? 0.7 : u.isHero ? 1.2 : 0.95) + (u.T.fly ? 2.3 : 0), u.z);
       this.sphere.radius = big ? 1.5 : u.isHero ? 1.2 : 0.95;
       if (!ray.intersectsSphere(this.sphere)) continue;
       const dd = ray.distanceSqToPoint(this.sphere.center);
@@ -336,11 +336,11 @@ export class InputController {
     this.placing = type;
     g.previewType = type === 'hero' ? null : type; // 敌人脚下亮出克制圈：这个兵克谁、怕谁
     this.ghost.visible = true;
-    const r = type === 'hero' ? 1.0 : type === 'tank' || type === 'catapult' ? 1.7 : type === 'cavalry' ? 1.8 : 2.0;
+    const r = type === 'hero' ? 1.0 : UNITS[type].spell ? UNITS[type].r : type === 'tank' || type === 'catapult' || UNITS[type].building ? 1.7 : type === 'cavalry' ? 1.8 : 2.0;
     this.ghost.scale.set(r * 2.19, 1, r * 2.19);
     this.ghost.position.set(0, -5, 0);
     this.ghost.material.color.set('#3f7df2');
-    app.world.setDeployZones(g.deployZones(TEAM.PLAYER));
+    app.world.setDeployZones(type !== 'hero' && UNITS[type].spell ? null : g.deployZones(TEAM.PLAYER));
     app.ui.setPlacing(type);
     app.sound.play('click');
   }
@@ -360,7 +360,7 @@ export class InputController {
     if (!pick.ground) return;
     this.ghost.position.set(pick.ground.x, 0.06, pick.ground.z);
     if (this.casting) { this.ghost.material.color.set('#f6c445'); return; }
-    const ok = this.app.game.canDeploy(TEAM.PLAYER, pick.ground.x, pick.ground.z);
+    const ok = this.app.game.canDeploy(TEAM.PLAYER, pick.ground.x, pick.ground.z, this.placing);
     this.ghost.material.color.set(ok ? '#3f7df2' : '#ee574c');
     this.ghostOk = ok;
   }
@@ -369,7 +369,7 @@ export class InputController {
     const pick = this.pick(cx, cy);
     if (!pick.ground) return;
     const app = this.app, g = app.game;
-    if (!g.canDeploy(TEAM.PLAYER, pick.ground.x, pick.ground.z)) {
+    if (!g.canDeploy(TEAM.PLAYER, pick.ground.x, pick.ground.z, this.placing)) {
       app.sound.play('error');
       app.ui.toast('只能画在蓝色虚线圈里', 'warn');
       return;
@@ -381,6 +381,7 @@ export class InputController {
       return;
     }
     const s = g.spawnSquad(TEAM.PLAYER, this.placing, pick.ground.x, pick.ground.z);
+    if (UNITS[this.placing].spell) { this.stopPlacement(); return; } // 法术：放完就完了
     if (!s) { if (g.mirror) this.stopPlacement(); return; } // 联机的加入者：指令已经发出去了，等房主把人画出来
     g.select([s]);
     // 按住 Shift 可以连续部署

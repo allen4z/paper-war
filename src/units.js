@@ -41,6 +41,12 @@ const SPEC = {
   guard: { bodyY: 0.56, hpY: 1.95, ringR: 0.9, shadow: [1.7, 1.0], barW: 1.1 },
   medic: { bodyY: 0.56, hpY: 1.95, ringR: 0.8, shadow: [1.5, 0.95], barW: 1.0 },
   catapult: { bodyY: 0, hpY: 2.15, ringR: 1.6, shadow: [2.9, 1.6], barW: 1.5 },
+  mage: { bodyY: 0.56, hpY: 2.15, ringR: 0.8, shadow: [1.5, 0.95], barW: 1.0 },
+  bomber: { bodyY: 0.56, hpY: 1.9, ringR: 0.8, shadow: [1.5, 0.95], barW: 1.0 },
+  plane: { bodyY: 0, hpY: 1.1, ringR: 0.9, shadow: [1.5, 0.9], barW: 1.0, prop: 'fly' },
+  balloon: { bodyY: 0, hpY: 3.0, ringR: 1.5, shadow: [2.4, 1.5], barW: 1.6, prop: 'fly' },
+  tower: { bodyY: 0, hpY: 3.1, ringR: 1.6, shadow: [2.6, 1.6], barW: 1.6, prop: 'still' },
+  hut: { bodyY: 0, hpY: 2.5, ringR: 1.7, shadow: [3.0, 1.8], barW: 1.6, prop: 'still' },
   // 英雄：木偶类型是「hero_名字」
   hero_knight: { bodyY: 0.6, hpY: 2.75, ringR: 1.0, shadow: [1.9, 1.15], barW: 1.5 },
   hero_ruler: { bodyY: 0.6, hpY: 2.75, ringR: 0.9, shadow: [1.7, 1.1], barW: 1.5 },
@@ -62,6 +68,12 @@ const PORTRAIT_BOX = {
   hero_compass: { x0: -1.1, x1: 1.9, y0: -0.05, y1: 2.65, s: 82 },
   hero_origami: { x0: -1.0, x1: 1.8, y0: -0.05, y1: 2.75, s: 82 },
   guard: { x0: -0.78, x1: 1.12, y0: -0.04, y1: 1.82, s: 114 },
+  mage: { x0: -0.7, x1: 1.1, y0: -0.04, y1: 2.05, s: 104 },
+  bomber: { x0: -0.62, x1: 1.12, y0: -0.04, y1: 1.82, s: 116 },
+  plane: { x0: -1.05, x1: 1.15, y0: -0.3, y1: 1.0, s: 110 },
+  balloon: { x0: -1.0, x1: 1.0, y0: -0.1, y1: 2.9, s: 70 },
+  tower: { x0: -1.1, x1: 1.1, y0: -0.05, y1: 2.9, s: 70 },
+  hut: { x0: -1.4, x1: 1.4, y0: -0.05, y1: 2.35, s: 84 },
   medic: { x0: -0.62, x1: 1.12, y0: -0.04, y1: 1.82, s: 116 },
   catapult: { x0: -1.5, x1: 1.3, y0: -0.04, y1: 2.0, s: 84 },
 };
@@ -424,6 +436,116 @@ function drawCataArm(p, C) {
   p.line(-1.26, -0.4, -1.14, -0.32, 'rgba(60,50,40,0.45)', 0.012);
 }
 
+/* ------- 法师 / 爆竹兵 / 纸飞机 / 墨水气球 / 图钉塔 / 折纸屋 ------- */
+// 钢笔法师：一身长袍，头上一顶尖尖的笔帽
+function drawMageBody(p, C) {
+  p.shape([[-0.055, 0.58], [0.085, 0.58], [0.085, 0.44], [-0.055, 0.44]], { fill: C.skin, smooth: false, lw: 0.016, streaks: false });
+  p.shape([[-0.2, 0.52], [0.2, 0.52], [0.22, 0.25], [0.3, -0.02], [-0.3, -0.02], [-0.22, 0.25]], { fill: C.main, smooth: false, lw: 0.024, jitter: 0.004 });
+  p.strokeOpen([[-0.3, 0.0], [0, -0.02], [0.3, 0.0]], GOLD, 0.03, { smooth: true, jitter: 0.003 });
+  p.shape([[-0.035, 0.52], [0.035, 0.52], [0.05, 0.02], [-0.05, 0.02]], { fill: C.dark, smooth: false, stroke: null, offset: 0 });
+  for (const y of [0.42, 0.3, 0.18]) p.dot(0, y, 0.022, GOLD, { stroke: null });
+  p.shape(Pen.circle(0.02, 0.7, 0.195), { fill: C.skin, lw: 0.022 });
+  drawFace(p, 0.02, 0.7);
+  // 白胡子
+  p.shape([[-0.1, 0.6], [0.14, 0.6], [0.1, 0.5], [0.03, 0.42], [-0.05, 0.5]], { fill: '#ffffff', lw: 0.014, jitter: 0.003 });
+  // 笔帽：帽檐 + 尖顶 + 笔夹
+  p.shape([[-0.32, 0.82], [0.36, 0.82], [0.3, 0.9], [-0.26, 0.9]], { fill: C.dark, smooth: false, lw: 0.018, jitter: 0.003 });
+  p.shape([[-0.19, 0.89], [0.23, 0.89], [0.1, 1.2], [-0.06, 1.42]], { fill: C.dark, smooth: false, lw: 0.022, jitter: 0.004 });
+  p.line(0.12, 0.92, 0.16, 1.14, GOLD, 0.03);
+  p.shape(Pen.star(-0.02, 1.02, 0.07, 0.03), { fill: GOLD, lw: 0.008, jitter: 0.002, streaks: false });
+}
+
+// 一支钢笔当法杖：笔尖朝上，尖上一滴墨
+function drawPenStaff(p, C) {
+  p.shape([[-0.5, -0.045], [0.5, -0.045], [0.5, 0.045], [-0.5, 0.045]], { fill: '#2f333b', smooth: false, lw: 0.016, jitter: 0.002, streaks: false });
+  p.shape([[0.2, -0.055], [0.32, -0.055], [0.32, 0.055], [0.2, 0.055]], { fill: GOLD, smooth: false, lw: 0.01, streaks: false, jitter: 0.001 });
+  p.shape([[0.5, 0.06], [0.78, 0], [0.5, -0.06]], { fill: GOLD, smooth: false, lw: 0.014, streaks: false, jitter: 0.001 });
+  p.line(0.56, 0, 0.74, 0, INK, 0.012);
+  p.dot(0.9, 0, 0.085, C.main, { lw: 0.016, jitter: 0.003 });
+  p.dot(0.88, 0.025, 0.025, '#ffffff', { stroke: null });
+}
+
+// 爆竹兵：扎头巾，背后一捆爆竹
+function drawBomberBody(p, C) {
+  for (const x of [-0.42, -0.33, -0.24]) {
+    p.shape([[x, 0.2], [x + 0.08, 0.2], [x + 0.08, 0.58], [x, 0.58]], { fill: '#e2463c', smooth: false, lw: 0.014, jitter: 0.002, streaks: false });
+    p.line(x + 0.04, 0.58, x + 0.02, 0.68, '#6b4a34', 0.012);
+  }
+  p.shape([[-0.44, 0.34], [-0.14, 0.34], [-0.14, 0.42], [-0.44, 0.42]], { fill: GOLD, smooth: false, lw: 0.01, streaks: false, jitter: 0.001 });
+  p.shape([[-0.055, 0.58], [0.085, 0.58], [0.085, 0.44], [-0.055, 0.44]], { fill: C.skin, smooth: false, lw: 0.016, streaks: false });
+  p.shape(TORSO, { fill: C.main, smooth: false, lw: 0.024, jitter: 0.004 });
+  p.shape([[-0.2, 0.5], [0.2, 0.3], [0.205, 0.23], [-0.19, 0.43]], { fill: '#6b4a34', smooth: false, lw: 0.012, streaks: false, jitter: 0.002 });
+  drawBelt(p);
+  p.shape(Pen.circle(0.02, 0.7, 0.195), { fill: C.skin, lw: 0.022 });
+  drawFace(p, 0.02, 0.7);
+  // 头巾
+  p.shape(Pen.arc(0.02, 0.76, 0.21, 0.1, Math.PI - 0.1, 14), { fill: '#e2463c', lw: 0.02, jitter: 0.003 });
+  p.shape([[-0.19, 0.78], [-0.36, 0.86], [-0.4, 0.72], [-0.2, 0.72]], { fill: '#e2463c', lw: 0.014, jitter: 0.003 });
+}
+
+// 手里举着的一根大爆竹，引线已经点着了
+function drawFirecracker(p) {
+  p.shape([[0, -0.1], [0.46, -0.1], [0.46, 0.1], [0, 0.1]], { fill: '#e2463c', smooth: false, lw: 0.02, jitter: 0.002 });
+  p.shape([[0.08, -0.105], [0.16, -0.105], [0.16, 0.105], [0.08, 0.105]], { fill: GOLD, smooth: false, stroke: null, offset: 0 });
+  p.shape([[0.3, -0.105], [0.38, -0.105], [0.38, 0.105], [0.3, 0.105]], { fill: GOLD, smooth: false, stroke: null, offset: 0 });
+  p.strokeOpen([[0.46, 0], [0.54, 0.06], [0.6, 0.0], [0.66, 0.07]], '#6b4a34', 0.016, { smooth: true, jitter: 0.002 });
+  p.shape(Pen.star(0.7, 0.09, 0.09, 0.035, 6), { fill: '#ffd23a', lw: 0.008, jitter: 0.002, streaks: false });
+}
+
+// 纸飞机：侧面看的一架纸飞机，机翼上画着本队的圆标，上面趴着个小飞行员
+function drawPlaneUnit(p, C) {
+  p.shape([[-0.9, 0.34], [1.0, 0.1], [-0.5, -0.02]], { fill: '#fffdf2', smooth: false, lw: 0.024, jitter: 0.003 });
+  p.shape([[-0.5, -0.02], [1.0, 0.1], [-0.2, -0.24]], { fill: '#e6dfcc', smooth: false, lw: 0.022, jitter: 0.003 });
+  p.line(-0.86, 0.33, 0.96, 0.1, 'rgba(60,50,40,0.35)', 0.012);
+  p.dot(-0.3, 0.2, 0.11, C.main, { lw: 0.014, jitter: 0.002 });
+  p.dot(-0.3, 0.2, 0.045, '#ffffff', { stroke: null });
+  p.shape(Pen.circle(0.1, 0.38, 0.15), { fill: C.skin, lw: 0.018 });
+  p.shape(Pen.arc(0.1, 0.42, 0.16, 0, Math.PI, 12), { fill: C.dark, lw: 0.016, jitter: 0.003 });
+  p.dot(0.17, 0.38, 0.05, '#bfe3ff', { lw: 0.012 });
+  p.shape([[-0.04, 0.3], [-0.3, 0.42], [-0.26, 0.3]], { fill: C.main, lw: 0.012, jitter: 0.003 });
+}
+
+// 墨水气球：一个大气球吊着一只小篮子，篮子里探出个脑袋，底下挂一颗墨水弹
+function drawBalloonUnit(p, C) {
+  for (const x of [-0.26, 0.26]) p.line(x * 1.5, 1.5, x, 0.72, 'rgba(60,50,40,0.8)', 0.014);
+  p.shape(Pen.circle(0, 1.95, 0.78, 26), { fill: C.main, lw: 0.03, jitter: 0.006 });
+  p.shape(Pen.arc(0, 1.95, 0.78, Math.PI * 0.55, Math.PI * 1.45, 14).concat([[-0.12, 1.2], [-0.12, 2.7]]), { fill: C.dark, stroke: null, offset: 0 });
+  p.shape(Pen.star(0.12, 2.0, 0.22, 0.09), { fill: '#ffffff', lw: 0.014, jitter: 0.003, streaks: false });
+  p.dot(-0.3, 2.3, 0.1, 'rgba(255,255,255,0.55)', { stroke: null });
+  p.shape([[-0.14, 1.2], [0.14, 1.2], [0.08, 1.08], [-0.08, 1.08]], { fill: C.dark, smooth: false, lw: 0.016, jitter: 0.002 });
+  p.shape(Pen.circle(0.02, 0.84, 0.14), { fill: C.skin, lw: 0.018 });
+  p.shape(Pen.arc(0.02, 0.88, 0.15, 0, Math.PI, 12), { fill: C.dark, lw: 0.014, jitter: 0.003 });
+  p.shape([[-0.36, 0.76], [0.36, 0.76], [0.3, 0.36], [-0.3, 0.36]], { fill: WOODC, smooth: false, lw: 0.024, jitter: 0.004 });
+  for (const y of [0.64, 0.5]) p.line(-0.33, y, 0.33, y, 'rgba(60,40,20,0.45)', 0.012);
+  p.dot(0, 0.2, 0.14, '#22304f', { lw: 0.018, jitter: 0.003 });
+  p.line(0, 0.34, 0, 0.4, '#22304f', 0.03);
+}
+
+// 图钉塔：两块橡皮垒的底座，上面一颗大图钉，钉帽上架着一门小炮
+function drawPinTower(p, C) {
+  p.shape([[-0.82, 0.02], [0.82, 0.02], [0.78, 0.62], [-0.78, 0.62]], { fill: '#fbf8f1', smooth: false, lw: 0.028, jitter: 0.004 });
+  p.shape([[-0.3, 0.02], [0.3, 0.02], [0.3, 0.62], [-0.3, 0.62]], { fill: C.main, smooth: false, lw: 0.016, jitter: 0.002, streaks: false });
+  p.shape([[-0.64, 0.62], [0.64, 0.62], [0.6, 1.14], [-0.6, 1.14]], { fill: '#f6a5b3', smooth: false, lw: 0.026, jitter: 0.004 });
+  p.shape([[-0.2, 1.14], [0.2, 1.14], [0.12, 1.9], [-0.12, 1.9]], { fill: '#c9ccd2', smooth: false, lw: 0.022, jitter: 0.003 });
+  p.shape([[-0.5, 1.86], [0.5, 1.86], [0.42, 2.08], [-0.42, 2.08]], { fill: C.dark, smooth: false, lw: 0.024, jitter: 0.003 });
+  p.shape(Pen.arc(0, 2.06, 0.42, 0, Math.PI, 16), { fill: C.main, lw: 0.024, jitter: 0.004 });
+  p.dot(-0.14, 2.28, 0.07, 'rgba(255,255,255,0.6)', { stroke: null });
+  p.shape([[0.1, 2.16], [0.82, 2.3], [0.82, 2.44], [0.1, 2.34]], { fill: '#2f333b', smooth: false, lw: 0.018, jitter: 0.002, streaks: false });
+  p.shape(Pen.star(0, 0.34, 0.16, 0.07), { fill: '#ffffff', lw: 0.012, jitter: 0.002, streaks: false });
+}
+
+// 折纸屋：一张纸折出来的小帐篷，门口挂着本队的帘子，顶上插一面小旗
+function drawPaperHut(p, C) {
+  p.shape([[-1.2, 0.02], [1.2, 0.02], [0, 1.7]], { fill: '#fffdf2', smooth: false, lw: 0.03, jitter: 0.005 });
+  p.shape([[0, 1.7], [1.2, 0.02], [0.35, 0.02]], { fill: '#e6dfcc', smooth: false, lw: 0.02, jitter: 0.004 });
+  p.line(0, 1.68, -0.35, 0.04, 'rgba(60,50,40,0.3)', 0.014);
+  p.shape([[-0.3, 0.02], [0.3, 0.02], [0.24, 0.72], [0, 0.9], [-0.24, 0.72]], { fill: C.dark, smooth: false, lw: 0.022, jitter: 0.003 });
+  p.shape([[-0.3, 0.02], [-0.02, 0.02], [-0.02, 0.86], [-0.24, 0.72]], { fill: C.main, smooth: false, lw: 0.014, jitter: 0.002, streaks: false });
+  p.shape(Pen.star(-0.62, 0.42, 0.14, 0.06), { fill: C.main, lw: 0.012, jitter: 0.002, streaks: false });
+  p.line(0, 1.66, 0, 2.2, '#6b4a34', 0.03);
+  p.shape([[0.02, 2.2], [0.5, 2.06], [0.02, 1.9]], { fill: C.main, lw: 0.014, jitter: 0.003 });
+}
+
 /* ------- 英雄：圆规游侠 ------- */
 function drawCompassBody(p, C) {
   // 飘在脑后的围巾
@@ -495,6 +617,14 @@ function buildDefs(type, C) {
     add({ name: 'barrel', parent: 'turret', x0: -0.05, y0: -0.13, x1: 1.02, y1: 0.13, pivot: [0, 0], pos: [0.3, 0.21], z: -0.012, layer: 2.5, draw: drawBarrel });
     return d;
   }
+  // 单张贴图的家伙：纸飞机、墨水气球、图钉塔、折纸屋
+  const PROPS = {
+    plane: { x0: -1.0, y0: -0.34, x1: 1.1, y1: 0.62, draw: p => drawPlaneUnit(p, C) },
+    balloon: { x0: -0.9, y0: 0, x1: 0.9, y1: 2.82, draw: p => drawBalloonUnit(p, C) },
+    tower: { x0: -0.95, y0: 0, x1: 0.95, y1: 2.6, draw: p => drawPinTower(p, C) },
+    hut: { x0: -1.3, y0: 0, x1: 1.3, y1: 2.3, draw: p => drawPaperHut(p, C) },
+  };
+  if (PROPS[type]) { add({ name: 'main', parent: 'body', pivot: [0, 0], pos: [0, 0], z: 0.02, layer: 1, ...PROPS[type] }); return d; }
   if (type === 'catapult') {
     add({ name: 'arm', parent: 'body', x0: -1.46, y0: -0.7, x1: 0.72, y1: 0.44, pivot: [0, 0], pos: [0.02, 1.2], z: 0.012, layer: 0.5, draw: p => drawCataArm(p, C) });
     add({ name: 'frame', parent: 'body', x0: -1.12, y0: 0.2, x1: 1.12, y1: 1.32, pivot: [0, 0], pos: [0, 0], z: 0.025, layer: 1, draw: p => drawCataFrame(p, C) });
@@ -513,11 +643,11 @@ function buildDefs(type, C) {
     return d;
   }
   // 步兵：剑士 / 弓手 / 盾兵 / 医疗兵共用一套骨架
-  const bodyDraw = { sword: drawSoldierBody, archer: drawArcherBody, guard: drawGuardBody, medic: drawMedicBody }[type];
+  const bodyDraw = { sword: drawSoldierBody, archer: drawArcherBody, guard: drawGuardBody, medic: drawMedicBody, mage: drawMageBody, bomber: drawBomberBody }[type];
   const sleeve = type === 'archer' ? C.dark : type === 'medic' ? '#ffffff' : C.main;
   add({ name: 'legL', parent: 'root', x0: -0.16, y0: 0, x1: 0.26, y1: 0.76, pivot: [0.02, 0.66], pos: [-0.1, 0.66], z: 0, layer: 0, draw: p => drawLeg(p, C) });
   add({ name: 'legR', parent: 'root', x0: -0.16, y0: 0, x1: 0.26, y1: 0.76, pivot: [0.02, 0.66], pos: [0.1, 0.66], z: 0.012, layer: 1, draw: p => drawLeg(p, C) });
-  add({ name: 'body', parent: 'body', x0: -0.66, y0: 0, x1: 0.42, y1: 1.18, pivot: [0, 0], pos: [0, 0], z: 0.03, layer: 2, draw: p => bodyDraw(p, C) });
+  add({ name: 'body', parent: 'body', x0: -0.66, y0: -0.06, x1: 0.42, y1: type === 'mage' ? 1.48 : 1.18, pivot: [0, 0], pos: [0, 0], z: 0.03, layer: 2, draw: p => bodyDraw(p, C) });
   const armBox = { parent: 'body', y0: -0.56, y1: 0.52, pivot: [0, 0.45] };
   if (type === 'sword') {
     add({ ...armBox, name: 'armOff', x0: -0.5, x1: 0.3, pos: [-0.17, 0.45], z: 0.045, layer: 3, draw: p => {
@@ -533,6 +663,11 @@ function buildDefs(type, C) {
     add({ ...armBox, name: 'armMain', x0: -0.2, x1: 0.3, pos: [-0.15, 0.45], z: 0.04, layer: 2.6, draw: p => drawArm(p, C, 0.06, 0.03, C.main) });
     add({ name: 'weapon', parent: 'armMain', x0: -0.4, y0: -0.12, x1: 1.16, y1: 0.12, pivot: [0, 0], pos: [0.06, -0.42], z: -0.006, layer: 2.4, rot: 0.6, draw: drawSpear });
     add({ ...armBox, name: 'armOff', x0: -0.56, x1: 0.34, pos: [0.2, 0.45], z: 0.06, layer: 4, draw: p => { drawArm(p, C, -0.06, 0.05, C.main); drawTowerShield(p, C); } });
+  } else if (type === 'mage' || type === 'bomber') {
+    add({ ...armBox, name: 'armOff', x0: -0.3, x1: 0.3, pos: [-0.17, 0.45], z: 0.045, layer: 3, draw: p => drawArm(p, C, -0.04, 0.03, sleeve) });
+    add({ ...armBox, name: 'armMain', x0: -0.2, x1: 0.3, pos: [0.17, 0.45], z: 0.05, layer: 4, draw: p => drawArm(p, C, 0.06, 0.03, sleeve) });
+    if (type === 'mage') add({ name: 'weapon', parent: 'armMain', x0: -0.56, y0: -0.14, x1: 1.04, y1: 0.14, pivot: [0, 0], pos: [0.06, -0.42], z: -0.012, layer: 3.5, rot: 1.2, draw: p => drawPenStaff(p, C) });
+    else add({ name: 'weapon', parent: 'armMain', x0: -0.06, y0: -0.16, x1: 0.84, y1: 0.22, pivot: [0, 0], pos: [0.06, -0.42], z: 0.012, layer: 4.5, rot: 0.9, draw: drawFirecracker });
   } else if (type === 'medic') {
     add({ ...armBox, name: 'armOff', x0: -0.3, x1: 0.3, pos: [-0.17, 0.45], z: 0.045, layer: 3, draw: p => drawArm(p, C, -0.04, 0.03, sleeve) });
     add({ ...armBox, name: 'armMain', x0: -0.2, x1: 0.3, pos: [0.17, 0.45], z: 0.05, layer: 4, draw: p => drawArm(p, C, 0.06, 0.03, sleeve) });
@@ -664,7 +799,7 @@ export class UnitVisual {
 
     this.phase = Math.random() * Math.PI * 2;
     this.melee = type !== 'archer'; // 挥砍的动作（弓手是拉弓）
-    this.baseWpn = type === 'archer' ? 0.35 : type === 'medic' ? 0.5 : 0.6;
+    this.baseWpn = type === 'archer' ? 0.35 : type === 'medic' ? 0.5 : type === 'mage' ? 1.2 : type === 'bomber' ? 0.9 : 0.6;
     this.reset(0, 0);
   }
 
@@ -738,6 +873,7 @@ export class UnitVisual {
 
     this.curMove += (s.move - this.curMove) * Math.min(1, dt * 14);
     if (this.type === 'tank') this.poseTank(dt, s);
+    else if (this.spec.prop) this.poseProp(dt, s);
     else if (this.type === 'catapult') this.poseCatapult(dt, s);
     else if (this.type === 'cavalry') this.poseCavalry(dt, s);
     else if (this.heroId) this.poseHero(dt, s);
@@ -762,7 +898,7 @@ export class UnitVisual {
       const b = Math.sin(Math.min(1, p) * Math.PI);
       if (this.melee) {
         armMain = kf(p, [[0, 0.06], [0.3, -2.0], [0.5, 0.95], [1, 0.06]]);
-        wpn = kf(p, [[0, 0.6], [0.3, -0.8], [0.5, -0.15], [1, 0.6]]);
+        wpn = kf(p, [[0, this.baseWpn], [0.3, this.baseWpn - 1.4], [0.5, this.baseWpn - 0.75], [1, this.baseWpn]]);
         armOff = kf(p, [[0, -0.05], [0.3, -0.55], [1, -0.05]]);
         lean = -0.16 * b;
         lunge = 0.09 * b;
@@ -841,6 +977,20 @@ export class UnitVisual {
     this.body.rotation.z = lean;
     this.body.position.y = this.bodyY + bob;
     this.body.position.x = lunge;
+  }
+
+  // 单张贴图的家伙：飞的随风晃、俯冲时一头扎下去；建筑开火时顿一下
+  poseProp(dt, s) {
+    const P = this.P, tm = s.time + this.phase, fly = this.spec.prop === 'fly';
+    let rz = 0, y = 0, sq = 1;
+    if (fly) rz = Math.sin(tm * 2.2) * 0.06 - this.curMove * (this.type === 'plane' ? 0.12 : 0.03);
+    if (s.attack >= 0) {
+      const b = Math.sin(Math.min(1, s.attack) * Math.PI);
+      if (this.type === 'plane') { rz -= 0.5 * b; y = -0.7 * b; } else if (fly) y = -0.15 * b; else sq = 1 - 0.06 * b;
+    }
+    P.main.rotation.z = rz;
+    P.main.position.y = y;
+    P.main.scale.set(1 + (1 - sq) * 0.5, sq, 1);
   }
 
   poseCatapult(dt, s) {

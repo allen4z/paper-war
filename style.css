@@ -738,3 +738,20 @@ button.panel:hover { transform: translateY(-3px) rotate(-0.5deg); box-shadow: 4p
 .home-cta { margin-top: 10px; }
 .deck-card.core { cursor: default; box-shadow: 0 0 0 2.5px var(--ink); }
 .deck-card.core i { color: var(--ink); font-weight: 700; }
+
+.deck-cards { grid-template-columns: repeat(8, 1fr); gap: 5px; }
+.deck-card { position: relative; }
+.deck-card img { height: 34px; }
+.deck-card b { font-size: 12px; }
+.cat { font-style: normal; font-size: 10px; font-weight: 700; line-height: 1; padding: 2px 5px; border-radius: 7px; color: #fff; background: #7a7f8c; white-space: nowrap; }
+.deck-card .cat { position: absolute; left: -3px; top: -4px; transform: rotate(-4deg); }
+.unit-card .cat { justify-self: start; margin: 0; font-size: 11px; }
+.cat.melee { background: #c0563c; } .cat.ranged { background: #2f7fc2; } .cat.air { background: #4aa7b5; } .cat.siege { background: #8a5a30; }
+.cat.support { background: #4d9a4f; } .cat.building { background: #77808f; } .cat.spell { background: #8e6fd8; }
+.matrix td { width: 34px; height: 26px; font-size: 12px; }
+.matrix th img { height: 24px; }
+.matrix th em { font-size: 10px; }
+.unit-grid { grid-template-columns: repeat(5, 1fr); }
+.unit-card img { height: 70px; }
+/* 「开始游戏」一直贴在主页底部：上面的选项再多也不会把它挤出屏幕 */
+.home-cta { position: sticky; bottom: -2px; z-index: 2; padding: 8px 0 6px; background: linear-gradient(to bottom, rgba(255,253,242,0), var(--paper) 22%); }

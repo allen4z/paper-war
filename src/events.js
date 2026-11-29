@@ -132,7 +132,7 @@ export class BattleEvents {
           this.fx.shake(0.05);
           if (Math.random() < dt * 30) this.fx.burst(x + (Math.random() - 0.5) * 3, 0.2, e.z + (Math.random() - 0.5) * 3, { count: 2, colors: ['#ffffff', '#f3efe4'], speed: 3, up: 3, size: 0.14, life: 0.8, spread: 0.5 });
           for (const u of g.units) {
-            if (!u.alive || u.crushed) continue;
+            if (!u.alive || u.crushed || u.T.fly) continue;
             if (Math.abs(u.z - e.z) < 1.15 + u.radius * 0.6 && Math.abs(u.x - x) < 1.9) {
               u.crushed = true; // 每支铅笔只压一次
               const dmg = u.isHero ? 90 : u.type === 'tank' ? 150 : 400;

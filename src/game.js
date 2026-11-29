@@ -1,7 +1,7 @@
 // 玩法核心：经济、部队、战斗、英雄、科技、占领、胜负。
 import * as THREE from 'three';
 import {
-  UNITS, UNIT_TYPES, TEAM, ECON, BASE, DMG_MULT, DMG_VS_BASE, WORLD, TEAM_INFO,
+  UNITS, UNIT_TYPES, TEAM, ECON, BASE, dmgMult, DMG_VS_BASE, WORLD, TEAM_INFO,
   HEROES, HERO_BATTLE_XP, HERO_GROW, beats, validDeck, DEFAULT_DECK, PAPER_LIFE, TECHS, SKILLS, DIFFICULTY, SNEAK, aiParamsForRank,
 } from './config.js';
 import { crumpleGeometry } from './art.js';
@@ -412,7 +412,7 @@ export class Game {
   // 攻击距离：鹰眼天赋给直尺射手加射程；远程单位站在纸山上，射程 +15%（爬山的回报）
   rangeOf(u) {
     let r = u.T.range + (u.isHero && u.heroId === 'ruler' ? 0.5 * (this.side[u.team].up.eagle || 0) : 0);
-    if (r >= 2.5 && this.nav.roughAt(u.x, u.z) === 1) r *= 1.15;
+    if (r >= 2.5 && !u.T.fly && this.nav.roughAt(u.x, u.z) === 1) r *= 1.15;
     return r;
   }
 
@@ -426,8 +426,11 @@ export class Game {
 
   inField(x, z, pad = 0.6) { return Math.abs(x) <= WORLD.playW / 2 - pad && Math.abs(z) <= WORLD.playH / 2 - pad; }
 
-  canDeploy(team, x, z) {
-    if (this.state !== 'playing' || !this.inField(x, z) || this.nav.blockedAt(x, z, team)) return false;
+  // type：法术可以点在战场上任何地方；其它的只能画在自己的部署圈里
+  canDeploy(team, x, z, type = null) {
+    if (this.state !== 'playing' || !this.inField(x, z)) return false;
+    if (type && UNITS[type] && UNITS[type].spell) return true;
+    if (this.nav.blockedAt(x, z, team)) return false;
     for (const zn of this.deployZones(team)) if (Math.hypot(x - zn.x, z - zn.z) <= zn.r) return true;
     return false;
   }
@@ -469,7 +472,7 @@ export class Game {
   // 城里的驻军：在自己城堡的院子里，而且外壳还没破 —— 外面的敌人打不到（远程兵可以往外射）
   garrisoned(u) {
     const b = this.world.bases[u.team];
-    return b.shellAlive && b.inside(u.x, u.z);
+    return !u.T.fly && b.shellAlive && b.inside(u.x, u.z); // 天上飞的不算进了城
   }
 
   /* ---------- 潜行 / 偷袭 ---------- */
@@ -570,7 +573,7 @@ export class Game {
     const used = new Set();
     for (const u of this.units) if (u.alive && u.team === T && base.inside(u.x, u.z)) used.add(nav.index(u.x, u.z));
     for (const s of toArray(squads)) {
-      if (!s.units.length) continue;
+      if (!s.units.length || this.squadT(s).building || this.squadT(s).fly) continue;
       const c = s.centroid();
       // 停在院子里离这队人进城方向最近的地方；先到的队占了位置，后来的自然往两边扩散
       const a0 = Math.atan2(c.z - base.z, c.x - base.x);
@@ -654,7 +657,7 @@ export class Game {
     if (!u.slotValid) {
       const s = u.squad;
       let sx = s.dest.x + u.ox, sz = s.dest.z + u.oz;
-      if (this.nav.blockedAt(sx, sz, s.team)) {
+      if (!u.T.fly && this.nav.blockedAt(sx, sz, s.team)) {
         const j = (u.id * 0.37) % 1 - 0.5;
         const nf = this.nav.nearestFree(sx + j * 0.9, sz + (0.5 - Math.abs(j)) * 0.6, 8, undefined, undefined, s.team);
         if (nf) { sx = nf.x; sz = nf.z; }
@@ -679,7 +682,7 @@ export class Game {
     s.dest = { x, z };
     s.arrived = false;
     if (dx !== undefined) { s.dirX = dx; s.dirZ = dz; }
-    const far = Math.hypot(x - from.x, z - from.z) > 2.5 || !this.nav.lineClear(from.x, from.z, x, z, 0, s.team);
+    const far = !this.squadT(s).fly && (Math.hypot(x - from.x, z - from.z) > 2.5 || !this.nav.lineClear(from.x, from.z, x, z, 0, s.team));
     if (far) {
       s.flow = this.flowFor(x, z, s.team);
       s.path = this.nav.extractPath(from.x, from.z, x, z, s.flow, s.team);
@@ -689,6 +692,7 @@ export class Game {
 
   orderMove(squads, x, z, keepRole = false) {
     if (this.state !== 'playing') return;
+    squads = toArray(squads).filter(s => !this.squadT(s).building); // 建筑不会动
     // 点到战场边框外面（纸的边缘、桌面）时，先把目标沿直线拉回边框内最近的位置，
     // 左右方向不会变。
     const cl = this.nav.clamp(x, z);
@@ -698,7 +702,7 @@ export class Game {
       if (!s.units.length) continue;
       const c = s.centroid();
       // 目标落在障碍物里（城堡、纸山、墨水瓶）时，停在离点击处最近、又靠近小队这一侧的空位
-      cf = this.nav.nearestFree(cl.x, cl.z, 16, c.x, c.z, s.team) || cl;
+      cf = this.squadT(s).fly ? cl : this.nav.nearestFree(cl.x, cl.z, 16, c.x, c.z, s.team) || cl;
       let dx = cf.x - c.x, dz = cf.z - c.z;
       const d = Math.hypot(dx, dz);
       if (d < 0.05) { dx = s.dirX; dz = s.dirZ; } else { dx /= d; dz /= d; }
@@ -733,8 +737,13 @@ export class Game {
 
   // 够不够得着：远程在射程里就行（箭能飞过墙和河）；否则中间不能隔着墙、河、城墙。
   // 没有这一条，近战兵会盯上墙那边的敌人，贴着墙左右来回蹭
+  // 打不打得到天上飞的：远程、空军自己、英雄可以；地面近战和坦克、投石车的炮弹不行
+  antiAir(u) { return u.isHero || !!u.T.fly || (u.T.range >= 2.5 && u.T.projectile !== 'shell'); }
+
   canReach(u, o, rng) {
     if (o.isBase) return true;
+    if (o.T.fly && !this.antiAir(u)) return false;
+    if (u.T.fly) return true; // 飞过去就是了
     if (u.T.range >= 2.5 && this.edgeDist(u, o) <= rng) return true;
     return this.nav.lineClear(u.x, u.z, o.x, o.z, 0, u.team);
   }
@@ -751,13 +760,14 @@ export class Game {
       const k = Math.min(1, reach / d);
       p = nav.clamp(t.x + dx * k, t.z + dz * k);
     } else p = nav.clamp(t.x, t.z);
+    if (this.squadT(s).fly) return p;
     return nav.nearestFree(p.x, p.z, 8, c.x, c.z, s.team) || p;
   }
 
   orderAttack(squads, target) {
     if (this.state !== 'playing' || !this.isAlive(target)) return;
     for (const s of toArray(squads)) {
-      if (!s.units.length) continue;
+      if (!s.units.length || this.squadT(s).building) continue;
       s.focus = target;
       s.focusSquad = target.squad || null;
       s.march = false;
@@ -777,8 +787,36 @@ export class Game {
   }
 
   /* ---------- 部署 ---------- */
+  // 法术：花墨水，点在哪就在哪生效
+  castSpell(team, type, x, z) {
+    const T = UNITS[type];
+    if (this.state !== 'playing' || !T || !T.spell) return false;
+    const c = this.nav.clamp(x, z);
+    x = c.x; z = c.z;
+    this.ink[team] -= T.cost;
+    this.stats[team].spent += T.cost;
+    this.cooldown[team][type] = T.cooldown;
+    const foes = this.units.filter(o => o.alive && o.team !== team && this.inRadius(o, x, z, T.r) && !this.garrisoned(o));
+    if (type === 'eraser') {
+      this.fx.eraser(x - T.r, z, x + T.r, z, T.r * 1.7, 0.45);
+      this.fx.ring(x, z, T.r, '#f08a9b', 0.5);
+      this.fx.shake(0.1);
+      this.sound.play('erase');
+      for (const o of foes) this.hit({ type: 'eraser', team }, o, T.dmg);
+    } else if (type === 'glue') {
+      this.zones.push({ kind: 'glue', x, z, r: T.r, t: 0, dur: T.dur, team });
+      for (const o of foes) if (!o.T.fly && !o.T.building) o.stun = Math.max(o.stun, T.stun);
+      this.fx.area(x, z, T.r, '#f6e9a6', T.dur, 'splat');
+      this.fx.ring(x, z, T.r, '#e9c94a', 0.5);
+      this.sound.play('blobHit');
+    }
+    this.fx.label(T.name + '！', x, 2.6, z, TEAM_INFO[team].dark);
+    return true;
+  }
+
   spawnSquad(team, type, x, z) {
     const T = UNITS[type];
+    if (T.spell) { this.castSpell(team, type, x, z); return null; }
     const p = this.nav.nearestFree(x, z, 12, undefined, undefined, team);
     if (!p || this.state !== 'playing') return null;
     const s = new Squad(team, type);
@@ -1031,6 +1069,7 @@ export class Game {
             if (j <= i) continue;
             const b = us[j];
             if (!b.alive) continue;
+            if (!a.T.fly !== !b.T.fly) continue; // 天上的和地上的互不挤
             const dx = a.x - b.x, dz = a.z - b.z;
             const r = a.radius + b.radius + 0.04;
             const d2 = dx * dx + dz * dz;
@@ -1051,6 +1090,18 @@ export class Game {
   updateUnit(u, dt) {
     const T = u.T, s = u.squad, rng = this.rangeOf(u);
     if (u.life !== undefined && (u.life -= dt) <= 0) { this.kill(u, null); return; } // 纸兵到时间了
+    if (T.building) {
+      // 建筑慢慢散架；折纸屋隔一会儿走出一个剑士
+      u.hp -= u.maxHp / T.life * dt;
+      if (u.hp <= 0) { this.kill(u, null); return; }
+      if (T.spawnEvery && (u.spawnT = (u.spawnT === undefined ? 2 : u.spawnT) - dt) <= 0) {
+        u.spawnT = T.spawnEvery;
+        const fwd = u.team === TEAM.PLAYER ? -1 : 1;
+        const ns = this.summon(u.team, 'sword', 1, u.x + (Math.random() - 0.5), u.z + fwd * 1.6, 1, 40);
+        if (ns) { ns.role = 'rally'; this.orderMove([ns], u.x + (Math.random() - 0.5) * 3, u.z + fwd * 4, true); }
+      }
+      if (!T.dmg) return;
+    }
     u.atkCd -= dt;
     // 技能状态的计时：护盾到期消失，攻速 / 加速逐渐结束
     if (u.shield > 0 && (u.shieldT -= dt) <= 0) u.shield = 0;
@@ -1077,7 +1128,7 @@ export class Game {
 
     // 目标是否还有效：死了、跑远了、或者跑出“开始追击时”的范围就放弃
     let tg = u.target;
-    if (tg && (!this.isAlive(tg) || this.edgeDist(u, tg) > T.acquire * 1.6 + 2 || Math.hypot(tg.x - u.engX, tg.z - u.engZ) > u.leashR)) tg = u.target = null;
+    if (tg && (!this.isAlive(tg) || (!(T.siege && tg.isBase) && (this.edgeDist(u, tg) > T.acquire * 1.6 + 2 || Math.hypot(tg.x - u.engX, tg.z - u.engZ) > u.leashR)))) tg = u.target = null;
 
     const focus = this.squadFocus(u);
     if (s.march && tg) tg = u.target = null;
@@ -1155,7 +1206,8 @@ export class Game {
       if (mode === 1) [dx, dz] = this.seek(u, px, pz);
       else [dx, dz] = this.steerAround(u, px, pz);
       if (u.sideT > 0) { u.sideT -= dt; const t = dx; dx = -dz * u.sideDir; dz = t * u.sideDir; }
-      const sp = T.speed * spd * this.techSpd(u.team) * this.events.zoneSpd(u) * (u.hasteT > 0 ? 1.35 : 1) * this.heroZoneSpd(u) * (this.sneaking(u) ? SNEAK.speed : 1) * this.nav.slowAt(u.x, u.z); // 纸山、墨渍上走得慢
+      // 纸山、墨渍、胶水只拖慢地上走的
+      const sp = T.speed * spd * this.techSpd(u.team) * (u.hasteT > 0 ? 1.35 : 1) * (this.sneaking(u) ? SNEAK.speed : 1) * (T.fly ? 1 : this.events.zoneSpd(u) * this.heroZoneSpd(u) * this.nav.slowAt(u.x, u.z));
       vx = dx * sp + u.sx * 1.8;
       vz = dz * sp + u.sz * 1.8;
     } else if (u.sx || u.sz) {
@@ -1163,6 +1215,7 @@ export class Game {
       vz = u.sz * 1.2;
     }
 
+    if (T.building) vx = vz = 0;
     const ox = u.x, oz = u.z;
     this.tryMove(u, vx * dt, vz * dt);
     const moved = Math.hypot(u.x - ox, u.z - oz);
@@ -1197,7 +1250,7 @@ export class Game {
   // 回队形位置：能直接看见就直走；否则沿全队共用的路点走
   seek(u, tx, tz) {
     const nav = this.nav;
-    if (nav.lineClear(u.x, u.z, tx, tz, 0, u.team)) {
+    if (u.T.fly || nav.lineClear(u.x, u.z, tx, tz, 0, u.team)) {
       const dx = tx - u.x, dz = tz - u.z, l = Math.hypot(dx, dz) || 1;
       return [dx / l, dz / l];
     }
@@ -1241,6 +1294,7 @@ export class Game {
   steerAround(u, tx, tz) {
     const nav = this.nav;
     const base = Math.atan2(tz - u.z, tx - u.x);
+    if (u.T.fly) return [Math.cos(base), Math.sin(base)];
     for (let i = 0; i < 7; i++) {
       const off = [0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5][i];
       const a = base + off;
@@ -1252,6 +1306,7 @@ export class Game {
   tryMove(u, dx, dz) {
     const nav = this.nav;
     const nx = u.x + dx, nz = u.z + dz;
+    if (u.T.fly) { const c = nav.clamp(nx, nz, 0.4); u.x = c.x; u.z = c.z; return; } // 天上飞的只受战场边框限制
     if (!nav.blockedAt(nx, nz, u.team)) { u.x = nx; u.z = nz; return; }
     if (!nav.blockedAt(nx, u.z, u.team)) { u.x = nx; return; }
     if (!nav.blockedAt(u.x, nz, u.team)) { u.z = nz; }
@@ -1273,6 +1328,7 @@ export class Game {
     for (const o of this.units) {
       if (o.team === u.team || !o.alive) continue;
       if (this.garrisoned(o)) continue; // 外壳没破时，城里的驻军打不到
+      if (T.siege && !o.T.building) continue; // 攻城的只认建筑和城堡
       const d = this.edgeDist(u, o);
       // 潜行的敌人要贴得很近才发现得了
       if ((this.sneaking(o) || (hide && o !== focus)) && d > SNEAK.reveal) continue;
@@ -1296,8 +1352,8 @@ export class Game {
     const fb = this.world.bases[1 - u.team];
     if (fb.alive && !(hide && focus !== fb)) {
       const d = this.edgeDist(u, fb);
-      const lim = focus === fb ? T.acquire * 2.2 : hold ? rng * 0.95 : T.acquire * 0.7;
-      if (d <= lim && (focus === fb || d + 6 < bestScore)) best = fb;
+      const lim = T.siege ? 99 : focus === fb ? T.acquire * 2.2 : hold ? rng * 0.95 : T.acquire * 0.7;
+      if (T.dmg && d <= lim && (focus === fb || T.siege || d + 6 < bestScore) && !(T.siege && best)) best = fb;
     }
     return best;
   }
@@ -1401,6 +1457,19 @@ export class Game {
       if (tg.isBase && this.isAlive(tg)) this.hit(u, tg, d);
       return;
     }
+    if (T.suicide) {
+      // 爆竹兵：炸一片，自己也没了
+      this.fx.boom(u.x, u.z, u.team);
+      this.sound.play('boom', 0.7);
+      for (const o of this.units) {
+        if (!o.alive || o.team === u.team || o.T.fly || this.garrisoned(o)) continue;
+        const dd = Math.hypot(o.x - u.x, o.z - u.z) - o.radius * 0.5;
+        if (dd <= T.splash) this.hit({ type: u.type, team: u.team }, o, d * (1 - 0.5 * Math.max(0, dd) / T.splash));
+      }
+      if (tg.isBase) this.hit({ type: u.type, team: u.team }, tg, d);
+      this.kill(u, null);
+      return;
+    }
     this.sound.play('sword', 0.8);
     this.fx.hitSpark(tg.x, tg.z);
     this.hit(u, tg, d);
@@ -1426,6 +1495,7 @@ export class Game {
     // 简单预判目标走位；城堡不会动（也没有速度这个属性），直接朝它打
     const lead = tg.isBase ? 0 : 0.2;
     p.tg = tg; p.ax = tg.x + (tg.vx || 0) * lead; p.az = tg.z + (tg.vz || 0) * lead; p.dmg = dmg; p.srcType = u.isHero ? 'hero' : u.type;
+    p.splash = u.isHero ? 0 : u.T.splash || 0; // 法师的墨水弹落地溅一片
     p.sx = u.x; p.sy = 1.5; p.sz = u.z;
     p.T = clamp(dist / 17, 0.25, 0.6);
     p.h = 0.25 + dist * 0.03;
@@ -1524,7 +1594,7 @@ export class Game {
             this.fx.boom(p.ax, p.az, p.team);
             this.sound.play('boom', 0.9);
             for (const o of this.units) {
-              if (!o.alive || o.team === p.team) continue;
+              if (!o.alive || o.team === p.team || o.T.fly) continue; // 炮弹砸不到天上的
               const d = Math.hypot(o.x - p.ax, o.z - p.az) - o.radius * 0.5;
               if (d > splash) continue;
               this.hit({ type, team: p.team }, o, p.dmg * (1 - 0.7 * Math.max(0, d) / splash), p.owner, p.sneak);
@@ -1537,6 +1607,12 @@ export class Game {
             const tg = p.tg;
             if (this.isAlive(tg) && Math.hypot(tg.x - p.ax, tg.z - p.az) < 1.4 + tg.radius * 0.5) {
               this.hit({ type: p.srcType || 'tower', team: p.team }, tg, p.dmg, p.owner, p.sneak);
+              if (p.splash && !tg.isBase) {
+                for (const o of this.units) {
+                  if (!o.alive || o.team === p.team || o === tg || this.garrisoned(o)) continue;
+                  if (Math.hypot(o.x - tg.x, o.z - tg.z) - o.radius * 0.5 < p.splash) this.hit({ type: p.srcType, team: p.team }, o, p.dmg * 0.7, this.isAlive(p.owner) ? p.owner : null);
+                }
+              }
               // 荧光军医的墨水弹：溅到目标周围的一小片敌人，把他们都“划重点”（几秒内更挨打）
               if (p.srcType === 'hero' && !tg.isBase) {
                 for (const o of this.units) {
@@ -1565,7 +1641,7 @@ export class Game {
     if (!tg.isBase && this.garrisoned(tg)) return;
     let mult;
     if (src.type === 'tower') mult = tg.isHero ? BASE.towerVsHero : tg.type === 'guard' ? BASE.towerVsGuard : 1; // 箭塔对英雄更疼，别在塔下硬扛
-    else mult = tg.isBase ? DMG_VS_BASE[src.type] : DMG_MULT[src.type][tg.type];
+    else mult = tg.isBase ? (DMG_VS_BASE[src.type] === undefined ? 1 : DMG_VS_BASE[src.type]) : dmgMult(src.type, tg.type);
     let amount = dmg * mult;
     const from = fromUnit || (src && src.x !== undefined ? src : null);
     const fs = from && from.squad;
@@ -1604,12 +1680,12 @@ export class Game {
       }
       tg.hp -= amount;
       // 被打了就要还手：哪怕对方站在常规索敌范围之外（比如停在远处轰你的坦克）
-      if (from && !tg.target && !(tg.squad && tg.squad.march) && this.isAlive(from) && from.team !== tg.team && !this.garrisoned(from) && this.canReach(tg, from, this.rangeOf(tg))) {
+      if (from && !tg.target && !tg.T.siege && !tg.T.building && !(tg.squad && tg.squad.march) && this.isAlive(from) && from.team !== tg.team && !this.garrisoned(from) && this.canReach(tg, from, this.rangeOf(tg))) {
         const dd = Math.hypot(from.x - tg.x, from.z - tg.z);
         if (dd < 13) { tg.target = from; tg.lastTg = from; tg.engX = tg.x; tg.engZ = tg.z; tg.leashR = dd + 2.5; }
       }
       // 隔着墙 / 河挨打、自己又够不着：整队绕路过去找它算账，不站着挨打（3 秒内不重复下令；玩家下了“走开”就不管）
-      else if (from && !tg.target && tg.squad && !tg.squad.march && !tg.squad.focus && this.isAlive(from) && from.team !== tg.team && !this.garrisoned(from) && !this.garrisoned(tg)
+      else if (from && !tg.target && !tg.T.siege && !tg.T.building && !(from.T && from.T.fly && !this.antiAir(tg)) && tg.squad && !tg.squad.march && !tg.squad.focus && this.isAlive(from) && from.team !== tg.team && !this.garrisoned(from) && !this.garrisoned(tg)
         && this.time - (tg.squad.chaseT || -9) > 3 && Math.hypot(from.x - tg.x, from.z - tg.z) < 13 && !this.canReach(tg, from, this.rangeOf(tg))) {
         tg.squad.chaseT = this.time;
         const role = tg.squad.role;
@@ -1637,7 +1713,7 @@ export class Game {
       if (Math.hypot(h.x - u.x, h.z - u.z) < 10) this.addHeroXp(t, gain);
     }
     this.fx.death(u.x, u.z, u.team, u.isHero ? 1.2 : u.type === 'tank' ? 0.95 : u.type === 'catapult' ? 0.8 : u.type === 'cavalry' ? 0.46 : 0.3);
-    this.sound.play(u.isHero || u.type === 'tank' || u.type === 'catapult' ? 'boom' : 'die', u.type === 'tank' ? 0.8 : 0.7);
+    this.sound.play(u.isHero || u.type === 'tank' || u.type === 'catapult' || u.T.building || u.type === 'balloon' ? 'boom' : 'die', u.type === 'tank' ? 0.8 : 0.7);
     if (u.vis) { this.pool.release(u.vis); u.vis = null; }
     if (u.isHero) {
       const S = this.side[u.team];
@@ -1762,7 +1838,7 @@ export class Game {
     if (medics.length) {
       const M = UNITS.medic, r2 = M.healR * M.healR;
       for (const o of this.units) {
-        if (!o.alive || o.hp >= o.maxHp) continue;
+        if (!o.alive || o.hp >= o.maxHp || o.T.building) continue;
         for (const m of medics) {
           if (m === o || m.team !== o.team || (m.x - o.x) ** 2 + (m.z - o.z) ** 2 > r2) continue;
           o.hp = Math.min(o.maxHp, o.hp + M.heal * dt);
@@ -2123,7 +2199,7 @@ export class Game {
       case 'deploy':
         if (!UNIT_TYPES.includes(m.type)) break;
         if (!this.canBuy(E, m.type)) deny(this.cooldown[E][m.type] > 0 ? '这一队还在画，稍等一下' : '墨水不够');
-        else if (!this.canDeploy(E, num(m.x), num(m.z))) deny('只能画在自己的蓝色虚线圈里');
+        else if (!this.canDeploy(E, num(m.x), num(m.z), m.type)) deny('只能画在自己的蓝色虚线圈里');
         else this.spawnSquad(E, m.type, num(m.x), num(m.z));
         break;
       case 'hero':
@@ -2379,7 +2455,7 @@ export class Game {
     for (const pot of this.world.pots) {
       let nb = 0, nr = 0;
       for (const u of this.units) {
-        if (!u.alive) continue;
+        if (!u.alive || u.T.fly || u.T.building) continue; // 天上飞的和建筑占不了瓶子
         const dx = u.x - pot.x, dz = u.z - pot.z;
         if (dx * dx + dz * dz <= r2) { if (u.team === 0) nb++; else nr++; }
       }
@@ -2427,9 +2503,10 @@ export class Game {
       const sp = u.vis.spec;
       // 潜行中的人变成深色的影子，脚下有一圈灰环
       const ghost = this.sneaking(u) ? 1 : 0;
-      const gy = this.world.groundY(u.x, u.z); // 站在纸山上时连同影子一起抬高
+      const fly = u.T.fly ? 2.3 + Math.sin(time * 2.4 + u.id) * 0.18 : 0;
+      const gy = fly ? 0 : this.world.groundY(u.x, u.z); // 站在纸山上时连同影子一起抬高
       u.vis.animate(dt, {
-        x: u.x, y: gy, z: u.z, camX: cp.x, camZ: cp.z, face: u.face, move: u.move, attack: u.atkAnim,
+        x: u.x, y: gy + fly, z: u.z, camX: cp.x, camZ: cp.z, face: u.face, move: u.move, attack: u.atkAnim,
         stretch: cam.stretch, time, speed: u.speedNow, showHp: u.hp < u.maxHp, frac: u.hp / u.maxHp,
         stun: u.stun, dash: !!u.dash, leap: !!(u.dash && u.dash.leap), ghost,
       });

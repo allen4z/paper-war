@@ -37,7 +37,8 @@ export class UI {
 
   // vtype：兵种名，或「hero_名字」
   portrait(vtype) {
-    if (!this.portraits[vtype]) this.portraits[vtype] = makePortrait(vtype, TEAM.PLAYER);
+    // 法术没有木偶，用图标
+    if (!this.portraits[vtype]) this.portraits[vtype] = UNITS[vtype] && UNITS[vtype].spell ? makeIcon(UNITS[vtype].icon) : makePortrait(vtype, TEAM.PLAYER);
     return this.portraits[vtype];
   }
   icon(k) {
@@ -68,7 +69,7 @@ export class UI {
       b.innerHTML = `
         <img alt="${U.name}" src="${this.portrait(type)}">
         <span class="cname">${U.squadName}</span>
-        <span class="ccount">×${U.count}</span>
+        <span class="ccount">${U.spell ? '法术' : U.building ? '建筑' : '×' + U.count}</span>
         <kbd>${UNIT_KEYS[i]}</kbd>
         <span class="ccost"><svg viewBox="0 0 24 24"><path d="M12 2.5c3.2 4.3 6 7.6 6 11a6 6 0 0 1-12 0c0-3.4 2.8-6.7 6-11z"/></svg>${U.cost}</span>
         <span class="cd"></span>`;
@@ -85,7 +86,7 @@ export class UI {
   // 一个兵种的克制关系：两排小头像（克制谁 / 害怕谁）。别的页面也用
   counterHTML(type) {
     const row = (label, cls, list) => `<span class="cr ${cls}"><em>${label}</em>${list.length ? list.map(k => `<i title="${UNITS[k].name}"><img src="${this.portrait(k)}" alt="${UNITS[k].name}">${UNITS[k].name}</i>`).join('') : '<i class="none">—</i>'}</span>`;
-    const extra = type === 'catapult' ? '<span class="cr good"><em>专拆</em><i>城堡</i></span>' : type === 'medic' ? '<span class="cr good"><em>支援</em><i>给友军回血</i></span>' : type === 'guard' ? '<span class="cr good"><em>不怕</em><i>箭塔</i></span>' : '';
+    const extra = type === 'balloon' ? '<span class="cr good"><em>专拆</em><i>城堡和建筑</i></span>' : type === 'hut' ? '<span class="cr good"><em>产出</em><i>纸剑士</i></span>' : type === 'catapult' ? '<span class="cr good"><em>专拆</em><i>城堡</i></span>' : type === 'medic' ? '<span class="cr good"><em>支援</em><i>给友军回血</i></span>' : type === 'guard' ? '<span class="cr good"><em>不怕</em><i>箭塔</i></span>' : '';
     return row('克制', 'good', BEATS[type]) + extra + row('害怕', 'bad', fearedBy(type));
   }
 
@@ -219,7 +220,7 @@ export class UI {
     if (!type) return;
     tip.textContent = type === 'hero'
       ? `${this.app.game.heroDef.name}：在蓝色虚线圈内点击，把他（她）画出来`
-      : `${UNITS[type].squadName}：在蓝色虚线圈内点击部署 · 按住 Shift 连续部署 · 右键 / Esc 取消`;
+      : UNITS[type].spell ? `${UNITS[type].name}：点战场上任何地方施放 · 右键 / Esc 取消` : `${UNITS[type].squadName}：在蓝色虚线圈内点击部署 · 按住 Shift 连续部署 · 右键 / Esc 取消`;
   }
 
   setCasting(type) {
@@ -280,7 +281,7 @@ export class UI {
     if (foe) {
       if (!this.foePortraits) this.foePortraits = {};
       $('foeDeck').innerHTML = '<em>对手卡组</em>' + foe.map(k => {
-        const src = this.foePortraits[k] || (this.foePortraits[k] = makePortrait(k, TEAM.ENEMY));
+        const src = this.foePortraits[k] || (this.foePortraits[k] = UNITS[k].spell ? makeIcon(UNITS[k].icon) : makePortrait(k, TEAM.ENEMY));
         const by = this.deckTypes.filter(t => beats(t, k)).map(t => UNITS[t].name);
         return `<i title="${UNITS[k].name}${by.length ? '：你的' + by.join('、') + '克它' : '：你的卡组里没有克它的兵'}" class="${by.length ? 'ok' : 'warn'}"><img src="${src}" alt="${UNITS[k].name}"></i>`;
       }).join('');

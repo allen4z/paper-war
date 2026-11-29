@@ -4,9 +4,11 @@
 import { UNITS, UNIT_TYPES, TEAM, TECHS, SKILLS, HEROES, WORLD } from './config.js';
 
 // 敌方出得最多的兵种 → 我该出什么克制它
-const COUNTER_PICK = { sword: 'tank', archer: 'guard', cavalry: 'guard', tank: 'archer', guard: 'tank', catapult: 'cavalry', medic: 'cavalry' };
+const COUNTER_PICK = { sword: 'tank', archer: 'guard', cavalry: 'guard', tank: 'archer', guard: 'tank', catapult: 'cavalry', medic: 'cavalry', mage: 'cavalry', bomber: 'tank', plane: 'archer', balloon: 'archer', tower: 'catapult', hut: 'catapult' };
+// 第二选择：卡组里没带第一选择时用
+const COUNTER_ALT = { sword: 'mage', archer: 'cavalry', cavalry: 'sword', tank: 'plane', guard: 'mage', catapult: 'plane', plane: 'mage', balloon: 'tower', bomber: 'mage', mage: 'sword', tower: 'tank', hut: 'tank' };
 // 平时的出兵比例
-const BASE_WEIGHT = { sword: 0.32, archer: 0.24, cavalry: 0.11, tank: 0.17, guard: 0.09, catapult: 0.03, medic: 0.04 };
+const BASE_WEIGHT = { sword: 0.32, archer: 0.24, cavalry: 0.11, tank: 0.17, guard: 0.09, catapult: 0.03, medic: 0.04, mage: 0.12, bomber: 0.08, plane: 0.1, balloon: 0.04, tower: 0.05, hut: 0.05 };
 
 export class Commander {
   // team：指挥哪一方（平时是红方；数值模拟时两边各一个指挥官对打）
@@ -98,7 +100,7 @@ export class Commander {
       const guardsToo = serious || threats.length >= 4;
       // 进驻城堡的部队不出来：他们待在城里往外射，外壳破了自然会接战
       const helpers = mine
-        .filter(s => s.role !== 'defend' && s.role !== 'garrison' && (guardsToo || (s.role !== 'capture' && s.role !== 'guard')))
+        .filter(s => s.role !== 'defend' && s.role !== 'garrison' && s.role !== 'building' && (guardsToo || (s.role !== 'capture' && s.role !== 'guard')))
         .map(s => ({ s, d: Math.hypot(s.centroid().x - base.x, s.centroid().z - base.z) }))
         .filter(o => o.d < (serious ? 34 : 24))
         .sort((a, b) => a.d - b.d)
@@ -155,7 +157,7 @@ export class Commander {
     this.attackTimer -= d.think;
     this.launchCd = Math.max(0, this.launchCd - d.think);
     // 只统计还没出发的部队；已经在路上的不会被打回重来
-    const attackers = mine.filter(s => s.role !== 'capture' && s.role !== 'guard' && s.role !== 'attack' && s.role !== 'garrison');
+    const attackers = mine.filter(s => s.role !== 'capture' && s.role !== 'guard' && s.role !== 'attack' && s.role !== 'garrison' && s.role !== 'building');
     const strength = attackers.reduce((a, s) => a + s.strength, 0);
     // 掂量对面的家底：自己的兵力不到对方的这个比例就先忍着，别拿一两队兵去送（简单难度不管这个）
     const foeStrength = g.squads.reduce((n, s) => n + (s.team !== T ? s.strength : 0), 0);
@@ -308,14 +310,32 @@ export class Commander {
     }
   }
 
+  // 法术：卡组里带了、墨水够，就往对手最扎堆的地方扔（至少值回票价才扔）
+  castSpells() {
+    const g = this.game, T = this.team;
+    for (const k of ['eraser', 'glue']) {
+      if (!g.inDeck(T, k) || !g.canBuy(T, k)) continue;
+      const S = UNITS[k], foes = g.units.filter(u => u.alive && u.team !== T && !u.isHero && !u.T.building && !g.sneaking(u) && !g.garrisoned(u) && (k === 'eraser' ? u.hp <= S.dmg * 1.2 : !u.T.fly));
+      let best = null, bv = k === 'eraser' ? 55 : 110; // 擦掉的 / 粘住的兵至少值这么多墨水
+      for (const o of foes) {
+        let v = 0;
+        for (const u of foes) if (Math.hypot(u.x - o.x, u.z - o.z) < S.r * 0.85) v += UNITS[u.type].cost / UNITS[u.type].count;
+        if (v > bv) { bv = v; best = o; }
+      }
+      // 胶水只在自己人就在旁边（能趁机打）的时候用
+      if (best && (k === 'eraser' || g.units.some(u => u.alive && u.team === T && Math.hypot(u.x - best.x, u.z - best.z) < 9))) { g.castSpell(T, k, best.x, best.z); return; }
+    }
+  }
+
   rallyPoint() {
     const b = this.game.world.bases[this.team];
     return { x: (Math.random() - 0.5) * 8, z: b.z + this.fwd * (7.3 + (Math.random() - 0.5) * 2) };
   }
 
   freeSquad(mine) {
+    const g0 = this.game; // 天上飞的占不了瓶子，不派它去
     // 优先派刚生产出来、还没事做的部队；英雄要留着跟大部队走，不单独去占点
-    return mine.find(s => s.type !== 'hero' && (s.role === 'rally' || s.role === 'idle') && s.settled && !s.units.some(u => u.target)) || null;
+    return mine.find(s => s.type !== 'hero' && !g0.squadT(s).fly && (s.role === 'rally' || s.role === 'idle') && s.settled && !s.units.some(u => u.target)) || null;
   }
 
   // 还没满级的科技里最便宜的一级要多少墨水（没有就返回 -1）
@@ -344,7 +364,8 @@ export class Commander {
     const g = this.game, T = this.team, d = this.d;
     if (mine.length >= d.maxSquads) return;
     const cd = g.cooldown[T], ink = g.ink[T];
-    const options = UNIT_TYPES.filter(k => cd[k] <= 0 && g.inDeck(T, k)); // 只能出自己卡组里的兵
+    this.castSpells();
+    const options = UNIT_TYPES.filter(k => cd[k] <= 0 && g.inDeck(T, k) && !UNITS[k].spell); // 只能出自己卡组里的兵；法术另算
     if (!options.length) return;
 
     // 按对手部队的构成出克制兵：对手哪种兵多，就多出克它的那种（counter 越大越针对）
@@ -358,9 +379,16 @@ export class Commander {
       pc[u.type] += v;
       pcSum += v;
     }
-    const w = { ...BASE_WEIGHT };
-    if (pcSum) for (const k of UNIT_TYPES) w[COUNTER_PICK[k]] += (pc[k] / pcSum) * d.counter * 1.1;
-    if (threats.length) { const ct = COUNTER_PICK[threats[0].type]; if (ct) w[ct] += 0.4; }
+    const w = { ...BASE_WEIGHT }, foeBase0 = g.world.bases[1 - T];
+    // 克制兵：卡组里有第一选择就出它，没有就退到第二选择
+    const ctr = k => (g.inDeck(T, COUNTER_PICK[k]) ? COUNTER_PICK[k] : COUNTER_ALT[k]);
+    if (pcSum) for (const k of UNIT_TYPES) { const c = ctr(k); if (c) w[c] = (w[c] || 0) + (pc[k] / pcSum) * d.counter * 1.1; }
+    if (threats.length) { const ct = ctr(threats[0].type); if (ct) w[ct] = (w[ct] || 0) + 0.4; }
+    // 建筑：场上各留一座就够了；老家挨打时图钉塔优先
+    for (const b of ['tower', 'hut']) if (mine.some(s => s.type === b)) w[b] = 0;
+    if (defending && !mine.some(s => s.type === 'tower')) w.tower += 0.35;
+    if (defending) w.balloon = 0;
+    else if (foeBase0.shellAlive && mine.length >= 4) w.balloon += 0.05;
     // 投石车是攻城用的：对面外壳还在、自己手里已经有前排时才多造；老家被打时不造
     const foeBase = g.world.bases[1 - T];
     if (defending) w.catapult = 0;
@@ -392,6 +420,7 @@ export class Commander {
     }
     const s = g.spawnSquad(T, pick, x, z);
     if (!s) return;
+    if (UNITS[pick].building) { s.role = 'building'; return; } // 建筑就地立着，不参加调动
     s.role = 'rally';
     const rp = this.rallyPoint();
     g.orderMove([s], rp.x, rp.z, true);
