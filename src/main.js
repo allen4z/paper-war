@@ -226,11 +226,17 @@ function boot() {
   // 界面整体缩放：界面是按 1080×620 以上的窗口排的，屏幕小（手机横屏）就等比缩小，排版不变
   const fitUi = () => {
     app.uiScale = Math.max(0.45, Math.min(1, window.innerWidth / 1080, window.innerHeight / 620));
-    document.documentElement.style.setProperty('--ui', app.uiScale.toFixed(3));
+    const st = document.documentElement.style;
+    st.setProperty('--ui', app.uiScale.toFixed(3));
+    // 手机浏览器里 100vh 把地址栏、工具栏也算进去，比真正看得见的高：界面的宽高一律用实际量到的窗口大小
+    st.setProperty('--vw', window.innerWidth + 'px');
+    st.setProperty('--vh', window.innerHeight + 'px');
     document.body.classList.toggle('touch', touchDevice);
   };
   fitUi();
   window.addEventListener('resize', fitUi);
+  window.addEventListener('orientationchange', () => setTimeout(fitUi, 250));
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', fitUi);
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();

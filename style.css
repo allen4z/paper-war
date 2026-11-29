@@ -756,10 +756,17 @@ button.panel:hover { transform: translateY(-3px) rotate(-0.5deg); box-shadow: 4p
 /* ---------- 手机 / 小屏幕 ---------- */
 /* 界面整体等比缩小（--ui 由 main.js 按窗口大小算）：排版和桌面上一样，只是小一号 */
 :root { --ui: 1; }
-#hud { inset: auto; left: 0; top: 0; width: calc(100vw / var(--ui)); height: calc(100vh / var(--ui)); zoom: var(--ui); }
-.sheet { width: min(1220px, calc(96vw / var(--ui))); height: min(760px, calc(94vh / var(--ui))); zoom: var(--ui); }
-.menu-card { max-height: calc(94vh / var(--ui)); zoom: var(--ui); }
-.paused-card { zoom: var(--ui); }
+/* 用 transform 缩放（各家浏览器行为一致；zoom 在手机 Safari 上和 vw / vh 配合会算错） */
+:root { --vw: 100vw; --vh: 100vh; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; } /* 手机横屏时浏览器会自作主张把字放大，把排版撑乱 */
+#hud, .overlay {
+  inset: auto; left: 0; top: 0; right: auto; bottom: auto;
+  width: calc(var(--vw) / var(--ui)); height: calc(var(--vh) / var(--ui));
+  transform: scale(var(--ui)); transform-origin: 0 0;
+}
+.sheet { width: min(1220px, 96%); height: min(760px, 94%); }
+.menu-card { max-height: 94%; }
+#counterTip { position: absolute; }
 .pages, .menu-card, .rail-tabs { touch-action: pan-y; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
 html, body { overscroll-behavior: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 /* 刘海 / 圆角屏：两侧让出安全区 */

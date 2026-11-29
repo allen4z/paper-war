@@ -155,6 +155,8 @@ export class UI {
     on('btnHero', () => this.openHeroes());
     on('btnHelp', () => this.toggleHelp());
     on('mgBtn', () => this.closeMiniGame());
+    // 暂停时点一下屏幕就继续（手机上没有空格键；切到别的应用再回来会自动暂停）
+    $('paused').addEventListener('click', () => { if (this.app.state === 'paused') this.togglePause(); });
   }
 
   setDiff(d) {
