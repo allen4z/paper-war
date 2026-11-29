@@ -7,7 +7,7 @@ import { Game } from './game.js';
 import { Commander } from './ai.js';
 import { FX } from './fx.js';
 import { Sound } from './audio.js';
-import { InputController } from './input.js';
+import { InputController, HOME_Z } from './input.js';
 import { UI } from './ui.js';
 import { Screens } from './screens.js';
 import { Mp } from './mp.js';
@@ -130,7 +130,7 @@ function boot() {
     app.state = 'playing';
     app.input.startGame();
     app.input.cam.flip = app.world.mirror ? Math.PI : 0;
-    if (app.world.mirror) app.input.cam.dtz = -4.5; // 镜头一开始稍微偏向对面
+    if (app.world.mirror) app.input.cam.dtz = -HOME_Z; // 镜头一开始稍微偏向对面
     // 联机对局不能暂停、没有课间小游戏
     $('btnMini').classList.toggle('hidden', !!mp);
     $('btnPause').classList.toggle('nomp', !!mp);

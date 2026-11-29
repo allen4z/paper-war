@@ -753,5 +753,26 @@ button.panel:hover { transform: translateY(-3px) rotate(-0.5deg); box-shadow: 4p
 .matrix th em { font-size: 10px; }
 .unit-grid { grid-template-columns: repeat(5, 1fr); }
 .unit-card img { height: 70px; }
-/* 「开始游戏」一直贴在主页底部：上面的选项再多也不会把它挤出屏幕 */
-.home-cta { position: sticky; bottom: -2px; z-index: 2; padding: 8px 0 6px; background: linear-gradient(to bottom, rgba(255,253,242,0), var(--paper) 22%); }
+
+/* 「开始游戏」放在右侧栏最上面：左边的选项再多也不会盖住或挤走它 */
+.home-side .home-cta { display: grid; gap: 6px; margin: 0 0 4px; }
+.home-side .home-cta .big-btn { width: 100%; }
+.home-side .home-cta .foe-note { font-size: 12px; }
+/* 主页内容比窗口高时要能往下滚：原来整页固定高度、内容上下居中，超出的部分上下各被裁掉一截、滚不到 */
+.home { height: auto; min-height: 100%; align-items: start; }
+.home-main, .home-side { justify-content: flex-start; }
+.home-side { position: sticky; top: 0; align-self: start; }
+
+/* 对手卡组别压在右上角那列按钮上 */
+#topbar .tr { margin-right: 52px; }
+/* 屏幕不够高时底部的卡片和技能栏缩小一号，少挡一点战场 */
+@media (max-height: 820px) {
+  .card { width: 84px; height: 122px; }
+  .card img { height: 74px; }
+  .cname { top: 76px; font-size: 12.5px; }
+  .card.hero { width: 100px; }
+  .card.hero img { height: 78px; }
+  #bottomLeft { gap: 6px; bottom: 10px; }
+  #skillbar { transform: scale(0.86); transform-origin: left bottom; }
+  #placingTip { bottom: 196px; }
+}

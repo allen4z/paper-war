@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { UNITS, UNIT_TYPES, UNIT_KEYS, TEAM, SKILLS, BASE, WORLD } from './config.js';
 
 const clamp = THREE.MathUtils.clamp;
+// 开局镜头看向哪里（z）：往自己这边偏，让自己的城堡和部署圈露在底部那排卡片的上方，不被界面挡住
+export const HOME_Z = 10.5;
 
 export class InputController {
   // app: { renderer, camera, view, game, world, fx, sound, ui, tex, scene, state, time }
@@ -11,7 +13,7 @@ export class InputController {
     this.el = app.renderer.domElement;
     this.onResize(true);
     // flip：联机的加入者从对面看战场（自己的城堡在下方），镜头整体转 180°
-    this.cam = { yaw: 0, pitch: 0.9, dist: this.homeDist(), tx: 0, tz: 4.5, dyaw: 0, dpitch: 0.9, ddist: this.homeDist(), dtx: 0, dtz: 4.5, flip: 0 };
+    this.cam = { yaw: 0, pitch: 0.9, dist: this.homeDist(), tx: 0, tz: HOME_Z, dyaw: 0, dpitch: 0.9, ddist: this.homeDist(), dtx: 0, dtz: HOME_Z, flip: 0 };
     this.menuMode = true;
     this.placing = null; // 正在部署的兵种（'hero' = 英雄）
     this.casting = null; // 正在瞄准的英雄技能
@@ -42,7 +44,7 @@ export class InputController {
   // 纸变高了（44 → 52），镜头跟着拉远一点，开局还是能看到整张纸
   // 窗口还没有尺寸时（0×0）宽高比是 NaN，按 1.65 算，免得镜头距离变成 NaN 之后再也回不来
   aspect() { return window.innerWidth / window.innerHeight || 1.65; }
-  homeDist() { return 54 * (WORLD.paperH / 44) * 0.94 * Math.max(1, 1.65 / this.aspect()); }
+  homeDist() { return 54 * (WORLD.paperH / 44) * 1.02 * Math.max(1, 1.65 / this.aspect()); }
 
   onResize(init = false) {
     this.fit = Math.max(1, 1.65 / this.aspect());
@@ -53,7 +55,7 @@ export class InputController {
 
   startGame() {
     this.menuMode = false;
-    Object.assign(this.cam, { dyaw: 0, dpitch: 0.9, ddist: this.homeDist(), dtx: 0, dtz: 4.5 });
+    Object.assign(this.cam, { dyaw: 0, dpitch: 0.9, ddist: this.homeDist(), dtx: 0, dtz: HOME_Z });
     this.keys.clear();
     this.stopPlacement();
     this.stopCast();
@@ -441,7 +443,7 @@ export class InputController {
         case 'm': this.app.ui.toggleSound(); return;
         case 'n': this.app.ui.toggleMusic(); return;
         case 'g': this.app.ui.startMiniGame(); return;
-        case 'f': Object.assign(this.cam, { dtx: 0, dtz: this.cam.flip ? -4.5 : 4.5, dyaw: 0 }); return;
+        case 'f': Object.assign(this.cam, { dtx: 0, dtz: this.cam.flip ? -HOME_Z : HOME_Z, dyaw: 0 }); return;
         case 'z': this.cam.dyaw = clamp(this.cam.dyaw + 0.4, -1.3, 1.3); return;
         case 'x': this.cam.dyaw = clamp(this.cam.dyaw - 0.4, -1.3, 1.3); return;
         case '+': case '=': this.cam.ddist = clamp(this.cam.ddist * 0.85, 24, 110); return;
@@ -473,8 +475,8 @@ export class InputController {
     if (K.has('a') || K.has('arrowleft')) fx -= 1;
     if ((fx || fz) && app.state === 'playing') {
       const yaw = c.dyaw + c.flip, sp = 26 * dt; // 平移按镜头朝向来
-      c.dtx = clamp(c.dtx + (-Math.sin(yaw) * fz + Math.cos(yaw) * fx) * sp, -16, 16);
-      c.dtz = clamp(c.dtz + (-Math.cos(yaw) * fz - Math.sin(yaw) * fx) * sp, -16, 17);
+      c.dtx = clamp(c.dtx + (-Math.sin(yaw) * fz + Math.cos(yaw) * fx) * sp, -22, 22);
+      c.dtz = clamp(c.dtz + (-Math.cos(yaw) * fz - Math.sin(yaw) * fx) * sp, -24, 26); // 平移范围放宽：地图上任何一处都能挪到没有界面挡着的地方
     }
     const k = 1 - Math.exp(-dt * 9);
     if (!isFinite(c.dist)) c.dist = c.ddist;

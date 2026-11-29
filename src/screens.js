@@ -231,12 +231,12 @@ export class Screens {
             }).join('')}</div>
             <div class="deck-note">${this.deckNote(save.deck)}</div>
           </div>
+        </div>
+        <aside class="home-side">
           <div class="home-cta">
             <button type="button" class="big-btn start${validDeck(save.deck) ? '' : ' dim'}" data-act="start">开始游戏</button>
             <span class="foe-note">敌军打法：${D.name} + ${r.name}加成 · 会派英雄 · 墨水规则两边相同</span>
           </div>
-        </div>
-        <aside class="home-side">
           <button type="button" class="panel" data-act="page" data-page="heroes">
             <span class="panel-h">出战英雄<em>点击更换</em></span>
             <span class="panel-body"><img src="${this.portrait('hero_' + H.key)}" alt="${H.name}"><span><b>${H.name}</b><i>${H.role}</i><em>英雄等级 Lv.${heroLevel(save.heroXp)}${heroPoints(save) > 0 ? ` · ${heroPoints(save)} 点技能点可用` : ''}</em></span></span>
