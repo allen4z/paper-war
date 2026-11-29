@@ -95,9 +95,10 @@ export class UI {
     el.classList.toggle('hidden', !type);
     if (!type) return;
     el.innerHTML = `<b>${UNITS[type].squadName}</b>${this.counterHTML(type)}<small>战场上：敌人脚下绿圈 = 这个兵克它，红圈 = 它克这个兵</small>`;
-    const c = (card || this.cards[type].el).getBoundingClientRect();
-    el.style.left = Math.max(8, Math.min(window.innerWidth - el.offsetWidth - 8, c.left + c.width / 2 - el.offsetWidth / 2)) + 'px';
-    el.style.bottom = (window.innerHeight - c.top + 14) + 'px';
+    // 界面整体缩放过（--ui）：屏幕上量出来的位置要换算回界面自己的坐标
+    const c = (card || this.cards[type].el).getBoundingClientRect(), k = this.app.uiScale || 1, W = window.innerWidth / k;
+    el.style.left = Math.max(8, Math.min(W - el.offsetWidth - 8, (c.left + c.width / 2) / k - el.offsetWidth / 2)) + 'px';
+    el.style.bottom = ((window.innerHeight - c.top) / k + 14) + 'px';
   }
 
   // 英雄卡片和技能栏跟着出战英雄走
@@ -148,6 +149,8 @@ export class UI {
     on('btnMusic', () => this.toggleMusic());
     on('btnRestart', () => { if (this.app.state !== 'menu') this.app.startGame(); });
     on('btnSneak', () => this.app.input.toggleSneak());
+    // 选中面板右上角的 ✕：取消选择（触屏上没有 Esc）
+    $('selpanel').addEventListener('click', e => { if (e.target.closest('#selX')) this.app.game.deselect(); });
     on('btnAll', () => this.app.input.selectAll());
     on('btnHero', () => this.openHeroes());
     on('btnHelp', () => this.toggleHelp());
@@ -263,7 +266,7 @@ export class UI {
       if (s.sneak) a.sneak++;
       for (const u of s.units) { a.n++; a.hp += Math.max(0, u.hp); a.max += u.maxHp; }
     }
-    box.innerHTML = Object.keys(agg).map(key => {
+    box.innerHTML = '<button type="button" class="selx" id="selX" title="取消选择（Esc）">✕</button>' + Object.keys(agg).map(key => {
       const a = agg[key], U = a.T;
       const name = a.isHero ? `Lv.${g.heroBattle.level}` : `×${a.squads} 队`;
       const tag = a.sneak ? `<em class="tag${a.sneak < a.squads ? ' part' : ''}">潜行</em>` : '';

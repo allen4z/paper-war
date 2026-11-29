@@ -93,7 +93,7 @@ export class InputController {
         ? { mode: 'orbit', x0: e.clientX, y0: e.clientY, lx: e.clientX, ly: e.clientY, moved: false, button: e.button }
         : null;
     } else if (e.button === 0 && playing) {
-      this.drag = { mode: 'maybe', x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY, shift: e.shiftKey, button: 0 };
+      this.drag = { mode: 'maybe', x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY, lx: e.clientX, ly: e.clientY, shift: e.shiftKey, button: 0, touch: e.pointerType === 'touch' };
     } else this.drag = null;
   }
 
@@ -129,8 +129,22 @@ export class InputController {
     }
     if (d.mode === 'maybe') {
       if (dist < 8) return;
-      d.mode = 'box';
+      // 触屏：单指拖动 = 拖着地图走（选兵靠点、双击和「全选」）；鼠标：拖动 = 框选
+      d.mode = d.touch ? 'pan' : 'box';
       d.shift = e.shiftKey;
+    }
+    if (d.mode === 'pan') {
+      const c = this.cam, cam = this.app.camera, yaw = c.yaw + c.flip;
+      // 屏幕上一像素对应地面上多远（上下方向因为俯视要再除以 sin(俯角)）
+      const k = 2 * c.dist * Math.tan(cam.fov * Math.PI / 360) / this.el.clientHeight;
+      const mx = -(e.clientX - d.lx) * k, mz = -(e.clientY - d.ly) * k / Math.sin(c.pitch);
+      d.lx = e.clientX;
+      d.ly = e.clientY;
+      c.dtx = clamp(c.dtx + Math.cos(yaw) * mx + Math.sin(yaw) * mz, -22, 22);
+      c.dtz = clamp(c.dtz - Math.sin(yaw) * mx + Math.cos(yaw) * mz, -24, 26);
+      c.tx = c.dtx;
+      c.tz = c.dtz;
+      return;
     }
     d.x1 = e.clientX;
     d.y1 = e.clientY;
@@ -153,6 +167,7 @@ export class InputController {
       if (!cancelled) this.finishBox(d);
       return;
     }
+    if (d.mode === 'pan') return;
     if (cancelled) return;
     if (d.mode === 'orbit') {
       // 右键没拖动 = 下命令

@@ -28,7 +28,9 @@ function boot() {
     $('loading').innerHTML = '<b>浏览器无法启动 WebGL</b><br><br>请换用最新版的 Chrome / Edge / Safari 再试';
     return;
   }
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  // 触屏设备（手机、平板）：画面分辨率和阴影贴图都降一档，省电、不卡
+  const touchDevice = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, touchDevice ? 1.5 : 2));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -43,7 +45,7 @@ function boot() {
   const sun = new THREE.DirectionalLight('#fff7ea', 1.5);
   sun.position.set(-28, 46, 24);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(touchDevice ? 1024 : 2048, touchDevice ? 1024 : 2048);
   const sc = sun.shadow.camera;
   sc.left = -42; sc.right = 42; sc.top = 40; sc.bottom = -40; sc.near = 5; sc.far = 150;
   sun.shadow.bias = -0.0004;
@@ -221,6 +223,14 @@ function boot() {
   app.mp = new Mp(app); // 联机：房间、对局推进都在这里
   window.__pw = app; // 方便在控制台里调试
 
+  // 界面整体缩放：界面是按 1080×620 以上的窗口排的，屏幕小（手机横屏）就等比缩小，排版不变
+  const fitUi = () => {
+    app.uiScale = Math.max(0.45, Math.min(1, window.innerWidth / 1080, window.innerHeight / 620));
+    document.documentElement.style.setProperty('--ui', app.uiScale.toFixed(3));
+    document.body.classList.toggle('touch', touchDevice);
+  };
+  fitUi();
+  window.addEventListener('resize', fitUi);
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
