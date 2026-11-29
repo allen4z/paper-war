@@ -1,6 +1,6 @@
 // 游戏中的 HUD：墨水、军衔、兵种卡片、英雄与技能、科技、选中面板、提示、小游戏。
 // 菜单、英雄、军衔、玩法、设置、结算这些整页界面在 screens.js 里。
-import { BEATS, fearedBy, UNITS, UNIT_TYPES, UNIT_KEYS, TEAM, DIFFICULTY, SKILLS, TECHS, MINI, HERO_UP, ECON } from './config.js';
+import { BEATS, fearedBy, beats, UNITS, UNIT_TYPES, UNIT_KEYS, TEAM, DIFFICULTY, SKILLS, TECHS, MINI, HERO_UP, ECON } from './config.js';
 import { makePortrait } from './units.js';
 import { makeIcon } from './art.js';
 import { rankOf, heroPoints } from './save.js';
@@ -48,9 +48,18 @@ export class UI {
   /* ---------------- 构建 HUD ---------------- */
   buildCards() {
     $('heroCard').addEventListener('click', () => this.app.input.startPlacement('hero'));
-    this.cards = {};
+    this.buildUnitCards(UNIT_TYPES);
+    this.refreshHeroCard();
+  }
+
+  // 兵种卡片跟着出战卡组走：这一局带了哪几种，下面就摆哪几张（快捷键按顺序 1～4、6～8）
+  buildUnitCards(types) {
     const box = $('cards');
-    UNIT_TYPES.forEach((type, i) => {
+    box.querySelectorAll('.card:not(.hero)').forEach(el => el.remove());
+    this.cards = {};
+    this.deckTypes = types.slice();
+    this.cache = {};
+    types.forEach((type, i) => {
       const U = UNITS[type];
       const b = document.createElement('button');
       b.className = 'card';
@@ -71,7 +80,6 @@ export class UI {
       box.appendChild(b);
       this.cards[type] = { el: b, cd: b.querySelector('.cd') };
     });
-    this.refreshHeroCard();
   }
 
   // 一个兵种的克制关系：两排小头像（克制谁 / 害怕谁）。别的页面也用
@@ -203,7 +211,7 @@ export class UI {
 
   setPlacing(type) {
     this.placingType = type;
-    for (const k of UNIT_TYPES) this.cards[k].el.classList.toggle('active', k === type);
+    for (const k of this.deckTypes) this.cards[k].el.classList.toggle('active', k === type);
     $('heroCard').classList.toggle('active', type === 'hero');
     this.showCounter(type && type !== 'hero' ? type : null);
     const tip = $('placingTip');
@@ -264,7 +272,19 @@ export class UI {
 
   /* ---------------- 流程 ---------------- */
   onGameStart(mp) {
-    this.cache = {};
+    const g = this.app.game;
+    this.buildUnitCards(g.decks[0] || UNIT_TYPES);
+    // 右上角亮出对手带的兵种；自己卡组里克它的画绿边
+    const foe = g.decks[1];
+    $('foeDeck').classList.toggle('hidden', !foe);
+    if (foe) {
+      if (!this.foePortraits) this.foePortraits = {};
+      $('foeDeck').innerHTML = '<em>对手卡组</em>' + foe.map(k => {
+        const src = this.foePortraits[k] || (this.foePortraits[k] = makePortrait(k, TEAM.ENEMY));
+        const by = this.deckTypes.filter(t => beats(t, k)).map(t => UNITS[t].name);
+        return `<i title="${UNITS[k].name}${by.length ? '：你的' + by.join('、') + '克它' : '：你的卡组里没有克它的兵'}" class="${by.length ? 'ok' : 'warn'}"><img src="${src}" alt="${UNITS[k].name}"></i>`;
+      }).join('');
+    }
     this.miniReadyAt = MINI.firstAt;
     this.refreshHeroCard();
     this.refreshMeta();
@@ -435,7 +455,7 @@ export class UI {
     const n = g.squadCount(0);
     if (n !== c.n) { c.n = n; $('armyN').textContent = n; }
 
-    for (const type of UNIT_TYPES) {
+    for (const type of this.deckTypes) {
       const cd = g.cooldown[0][type], poor = g.ink[0] < UNITS[type].cost;
       const key = cd > 0 ? 'c' + Math.ceil(cd) : poor ? 'p' : 'ok';
       if (key === c[type]) continue;

@@ -1,6 +1,6 @@
 // 整页界面（一本“作业本”）：主页 / 英雄 / 军衔 / 玩法 / 设置 / 本局结算。
 // 菜单里它一直开着；对局中打开会自动暂停；结算也是其中的一页。
-import { beats, UNITS, UNIT_TYPES, HEROES, HERO_IDS, HERO_UP, SKILLS, TECHS, DIFFICULTY, THEMES, RANKS, BASE } from './config.js';
+import { beats, DECK_SIZE, DECK_CORE, validDeck, UNITS, UNIT_TYPES, HEROES, HERO_IDS, HERO_UP, SKILLS, TECHS, DIFFICULTY, THEMES, RANKS, BASE } from './config.js';
 import { makePortrait } from './units.js';
 import { makeIcon } from './art.js';
 import { rankOf, heroLevel, heroXpFor, heroPoints, HERO_MAX_LEVEL } from './save.js';
@@ -114,7 +114,20 @@ export class Screens {
       case 'page': click(); this.go(d.page); break;
       case 'diff': click(); app.ui.setDiff(d.diff); break;
       case 'map': click(); app.setMap(d.map); break;
-      case 'start': click(); app.startGame(); break;
+      case 'deck': {
+        // 点一下带上 / 放下；满了就得先放下一个
+        const deck = save.deck.slice(), i = deck.indexOf(d.unit);
+        if (d.unit === DECK_CORE) { app.ui.toast(`${UNITS[DECK_CORE].name}是基础兵，每副卡组都带着`, ''); break; }
+        if (i >= 0) deck.splice(i, 1);
+        else if (deck.length < DECK_SIZE) deck.push(d.unit);
+        else { app.sound.play('error'); app.ui.toast(`卡组已经有 ${DECK_SIZE} 个兵种了，先点掉一个再换`, 'warn'); break; }
+        click();
+        save.deck = UNIT_TYPES.filter(k => deck.includes(k));
+        app.saveNow();
+        this.refresh();
+        break;
+      }
+      case 'start': if (!validDeck(save.deck)) { app.sound.play('error'); app.ui.toast(`出战卡组要选满 ${DECK_SIZE} 个兵种`, 'warn'); break; } click(); app.startGame(); break;
       case 'resume': click(); this.close(); break;
       case 'hero': click(); this.heroTab = d.hero; this.go('heroes'); break;
       case 'pick':
@@ -195,7 +208,6 @@ export class Screens {
         <div class="home-main">
           <p class="kicker">一张草稿纸，两支铅笔画的大军</p>
           <h1 class="title">纸上战争<span class="badge3d">3D</span></h1>
-          <p class="lead">画出一支部队，带着英雄拆掉对面的纸城堡。打赢升军衔，对手也会越来越强。</p>
           <div class="block">
             <div class="block-h"><b>难度</b><span>换难度 = 换一张纸、一张桌子</span></div>
             <div class="diff-cards">${['easy', 'normal', 'hard'].map(k => {
@@ -211,8 +223,16 @@ export class Screens {
               return `<button type="button" class="map-card${k === save.map ? ' on' : ''}" data-act="map" data-map="${k}" title="${m.desc}">${mapThumb(m)}<b>${m.name}</b><i>${m.tag} · ${m.pots.length} 个墨水瓶</i></button>`;
             }).join('')}<button type="button" class="map-card rnd${save.map === 'random' ? ' on' : ''}" data-act="map" data-map="random" title="每局随机抽一张地图"><span class="dice">?</span><b>随机</b><i>每局换一张</i></button></div>
           </div>
+          <div class="block">
+            <div class="block-h"><b>出战卡组</b><span>${save.deck.length} / ${DECK_SIZE} · 剑士必带，其余 6 个里挑 ${DECK_SIZE - 1} 个；对手带什么开局会亮出来</span></div>
+            <div class="deck-cards">${UNIT_TYPES.map(k => {
+              const U = UNITS[k], on = save.deck.includes(k);
+              return `<button type="button" class="deck-card${on ? ' on' : ''}${k === DECK_CORE ? ' core' : ''}" data-act="deck" data-unit="${k}" title="${U.hint} · ${U.tip}"><img src="${this.portrait(k)}" alt=""><b>${U.name}</b><i>${k === DECK_CORE ? '必带' : U.cost}</i></button>`;
+            }).join('')}</div>
+            <div class="deck-note">${this.deckNote(save.deck)}</div>
+          </div>
           <div class="home-cta">
-            <button type="button" class="big-btn start" data-act="start">开始游戏</button>
+            <button type="button" class="big-btn start${validDeck(save.deck) ? '' : ' dim'}" data-act="start">开始游戏</button>
             <span class="foe-note">敌军打法：${D.name} + ${r.name}加成 · 会派英雄 · 墨水规则两边相同</span>
           </div>
         </div>
@@ -232,6 +252,16 @@ export class Screens {
           </div>
         </aside>
       </div>`;
+  }
+
+  // 卡组的短评：哪些兵种没有东西克
+  deckNote(deck) {
+    if (deck.length < DECK_SIZE) return `还差 ${DECK_SIZE - deck.length} 个兵种`;
+    const open = UNIT_TYPES.filter(k => k !== 'medic' && k !== 'catapult' && !deck.some(t => beats(t, k)));
+    const tips = [];
+    if (open.length) tips.push(`<b class="warn">没有能克${open.map(k => UNITS[k].name).join('、')}的兵</b>`);
+    if (!deck.includes('catapult') && !deck.includes('tank')) tips.push('拆城堡会比较慢（没带投石车或坦克）');
+    return tips.length ? tips.join(' · ') : '克制关系都覆盖到了';
   }
 
   /* ---------------- 联机：创建 / 加入房间 ---------------- */
@@ -384,6 +414,7 @@ export class Screens {
       <div class="how-grid">
         <div><h4>目标</h4><p>拆掉红色的敌方城堡（总共 ${BASE.shell + BASE.hp} 血：外壳 ${BASE.shell} + 本体 ${BASE.hp}，自带一座会自动开火的箭塔），同时守住自己的蓝色城堡。</p></div>
         <div><h4>墨水</h4><p>唯一的资源，随时间增加。地图上有几个墨水瓶（看地图，2～5 个），让部队站进虚线圈 4 秒即可占领，每个 +1.6/秒（正中间戴金盖子的大瓶子 +2.6/秒；<b>瓶子越多，后面的给得越少</b>：第二个只算 80%、第三个 60%……），还能在瓶子旁直接出兵。部队数量没有上限。</p></div>
+        <div><h4>出战卡组</h4><p>一局只能带 5 个兵种：剑士必带，其余 6 个里挑 4 个，在主页上选。对手带了什么，开局会亮在右上角——<b>绿框</b>是你带了能克它的兵，<b>红框</b>是你的卡组里没有克它的。看对手带什么再决定多出哪种兵。</p></div>
         <div><h4>出兵</h4><p>点兵种卡片（或按 1～4、6～8），再在蓝色虚线圈里点一下。按住 Shift 可以连续部署。</p></div>
         <div><h4>翻盘：偷瓶子</h4><p>墨水瓶被占着的时候会慢慢攒下一笔墨水（每秒 0.6，最多 70）。<b>把对手的瓶子抢过来，这笔墨水就归你</b>——对手占得越久越值得偷。落后的时候别硬碰硬：派一队骑兵或开着潜行（T）的小队绕到对手后方的瓶子，抢一个就能回一大口血，对手的收入也跟着掉。</p></div>
         <div><h4>指挥</h4><p>左键点选，右键点地面移动、点敌人集火；空地上拖动框选。<b>右键点没有敌人的空地 = 撤</b>：部队放下手里的目标直接走，到地方之前不接战也不还手；点在敌人身边（或直接点敌人）则是走过去打。隔着墙或河够不着的敌人，近战兵不会去追；被对面隔墙打了会整队绕路过去。部队只在身边不远处接战，站定的弓手和坦克只在射程内开火。</p></div>

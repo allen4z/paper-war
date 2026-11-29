@@ -7,6 +7,7 @@
 //   node tools/sim.mjs units [每组几场]           蓝方偏科多出某个兵种，对标准出兵，看哪个兵种过强 / 过弱
 //   node tools/sim.mjs ladder [每格几场]        电脑玩家打单机三个难度 × 三档军衔，看难度曲线
 //   node tools/sim.mjs herovs [每格几场]        一位英雄对 INK（默认 220）墨水的兵 —— 看小兵打不打得动英雄
+//   node tools/sim.mjs decks [局数]             两边各随机带 5 个兵种，看哪个兵种非带不可 / 带了就亏
 //   node tools/sim.mjs snowball [每图几场]      90 秒时收入领先的一方最后赢了多少 —— 看先占营地是不是就赢定了
 //   node tools/sim.mjs maps [每图几场]            每张地图蓝红胜率（应该接近 50%）和平均时长
 //   node tools/sim.mjs check                      冒烟检查：每张地图、每位英雄都能把一局打完，不报错
@@ -57,7 +58,9 @@ function match(o = {}) {
   const mk = () => ({ ...aiParamsForRank(tier, diff), hero: o.hero !== '0', focusHero: false });
   const pa = { ...mk(), bias: o.biasA || null }, pb = { ...mk(), bias: o.biasB || null };
   const heroA = o.heroA || HERO_IDS[Math.floor(Math.random() * HERO_IDS.length)], heroB = o.heroB || HERO_IDS[Math.floor(Math.random() * HERO_IDS.length)];
-  game.reset({ map: o.map || 'classic', heroId: heroA, heroUp: upFor(heroA), heroLevel: lvl, aiParams: pb, mp: { role: 'host', map: o.map || 'classic', foe: { id: heroB, up: upFor(heroB), level: lvl } } });
+  // o.decks：两边各随机配一副卡组（不给就是全部兵种都能出）
+  const deckA = o.decks ? config.randomDeck() : undefined, deckB = o.decks ? config.randomDeck() : undefined;
+  game.reset({ map: o.map || 'classic', heroId: heroA, heroUp: upFor(heroA), heroLevel: lvl, aiParams: pb, deck: deckA, mp: { role: 'host', map: o.map || 'classic', foe: { id: heroB, up: upFor(heroB), level: lvl, deck: deckB } } });
   const ca = new Commander(game, pa, 0), cb = new Commander(game, pb, 1);
   // lead：开局 90 秒时谁的墨水收入高（抢到了更多的墨水瓶）；用来看“先占营地的一方”最后赢了多少
   let lead = -1;
@@ -67,7 +70,7 @@ function match(o = {}) {
   }
   const b = game.world.bases, left = t => Math.max(0, b[t].shell) + Math.max(0, b[t].hp);
   const win = game.state === 'over' ? (b[0].alive ? 0 : 1) : -1;
-  return { win, time: game.time, heroA, heroB, left: [left(0), left(1)], sudden: game.suddenDeath, lead };
+  return { win, time: game.time, heroA, heroB, deckA, deckB, left: [left(0), left(1)], sudden: game.suddenDeath, lead };
 }
 
 function series(n, o) {
@@ -197,6 +200,22 @@ if (mode === 'duel') {
     });
     console.log(HEROES[h].name.padEnd(5, '　') + row.join(''));
   }
+} else if (mode === 'decks') {
+  // 卡组：两边各随机带 5 个兵种。看“带了某个兵种、对面没带”的一方赢了多少 —— 有没有非带不可 / 带了就亏的兵
+  const n = N || 300, st = {};
+  for (const k of UNIT_TYPES) st[k] = [0, 0];
+  for (let i = 0; i < n; i++) {
+    const r = match({ map: MAP_IDS[i % MAP_IDS.length], decks: true });
+    if (r.win < 0) continue;
+    for (const k of UNIT_TYPES) {
+      const a = r.deckA.includes(k), b = r.deckB.includes(k);
+      if (a === b) continue;
+      st[k][1]++;
+      if ((r.win === 0) === a) st[k][0]++;
+    }
+  }
+  console.log(`两边各随机带 ${config.DECK_SIZE} 个兵种，共 ${n} 局。带了它、对面没带的一方的胜率：`);
+  for (const k of UNIT_TYPES) console.log(`${UNITS[k].name.padEnd(4, '　')} ${pct(st[k][0] / Math.max(1, st[k][1]))}（${st[k][0]}/${st[k][1]}）`);
 } else if (mode === 'snowball') {
   // 滚雪球有多严重：90 秒时收入领先的一方，最后赢了多少（50% = 领先没用，100% = 先占营地就赢定了）
   const n = N || 60;

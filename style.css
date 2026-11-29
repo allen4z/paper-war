@@ -709,3 +709,32 @@ button.panel:hover { transform: translateY(-3px) rotate(-0.5deg); box-shadow: 4p
 .matrix td.self { background: repeating-linear-gradient(45deg, #eee7d4, #eee7d4 4px, #fffdf2 4px, #fffdf2 8px); }
 .unit-card .cr, #selpanel .cr { color: var(--ink); font-size: 11.5px; font-weight: 400; }
 .unit-card .cr i img { height: 20px; }
+
+/* ---------- 出战卡组 ---------- */
+.deck-cards { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.deck-card {
+  display: grid; justify-items: center; gap: 0; padding: 3px 2px 4px; cursor: pointer; color: var(--ink); font-family: var(--hand);
+  background: var(--paper-2); border: 2px solid var(--ink); border-radius: 8px 12px 9px 13px / 12px 8px 13px 9px;
+  opacity: 0.5; filter: grayscale(0.8); transition: transform 0.12s, opacity 0.12s, filter 0.12s;
+}
+.deck-card img { height: 46px; max-width: 100%; object-fit: contain; }
+.deck-card b { font-size: 13px; white-space: nowrap; }
+.deck-card i { font-style: normal; font-size: 11px; color: var(--pencil); }
+.deck-card:hover { transform: translateY(-2px); opacity: 0.85; }
+.deck-card.on { opacity: 1; filter: none; background: #fff6c9; box-shadow: 0 0 0 2.5px var(--gold); }
+.deck-note { margin-top: 5px; font-size: 12.5px; color: var(--pencil); min-height: 17px; }
+.deck-note b.warn { color: #cf3a30; font-weight: 700; }
+.big-btn.dim { filter: grayscale(0.7); opacity: 0.6; }
+#topbar .tr { display: grid; justify-items: end; gap: 6px; }
+#foeDeck { display: flex; align-items: center; gap: 3px; padding: 3px 8px; transform: rotate(-0.8deg); font-size: 12px; }
+#foeDeck.hidden { display: none; }
+#foeDeck em { font-style: normal; margin-right: 3px; color: #b1342c; font-weight: 700; }
+#foeDeck i { display: inline-flex; padding: 1px 2px; border-radius: 6px; border: 2px solid transparent; }
+#foeDeck i img { height: 30px; }
+#foeDeck i.ok { border-color: #2fa24f; background: #e6f7e9; }
+#foeDeck i.warn { border-color: #dd4a3f; background: #ffe3df; }
+.deck-card img { height: 40px; }
+.home .block { margin-top: 8px; }
+.home-cta { margin-top: 10px; }
+.deck-card.core { cursor: default; box-shadow: 0 0 0 2.5px var(--ink); }
+.deck-card.core i { color: var(--ink); font-weight: 700; }

@@ -344,7 +344,7 @@ export class Commander {
     const g = this.game, T = this.team, d = this.d;
     if (mine.length >= d.maxSquads) return;
     const cd = g.cooldown[T], ink = g.ink[T];
-    const options = UNIT_TYPES.filter(k => cd[k] <= 0);
+    const options = UNIT_TYPES.filter(k => cd[k] <= 0 && g.inDeck(T, k)); // 只能出自己卡组里的兵
     if (!options.length) return;
 
     // 按对手部队的构成出克制兵：对手哪种兵多，就多出克它的那种（counter 越大越针对）

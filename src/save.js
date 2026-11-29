@@ -1,5 +1,5 @@
 // 存档与成长数值：军衔、英雄经验，都放在浏览器 localStorage 里。
-import { RANKS, HERO_UP, HERO_IDS } from './config.js';
+import { RANKS, HERO_UP, HERO_IDS, DEFAULT_DECK, validDeck, UNIT_TYPES } from './config.js';
 import { MAPS } from './maps.js';
 
 const KEY = 'paper-war-3d-save';
@@ -21,6 +21,7 @@ const defaults = () => ({
   up: blankUp(), // 天赋：每个英雄一份
   hero: 'knight', // 出战英雄
   played: Object.fromEntries(HERO_IDS.map(id => [id, 0])), // 每个英雄打了几局
+  deck: DEFAULT_DECK.slice(), // 出战卡组
   map: 'classic', // 上次选的地图（'random' = 每局随机）
   games: 0,
   wins: 0,
@@ -52,6 +53,7 @@ export function loadSave() {
     }
     if (HERO_IDS.includes(d.hero)) s.hero = d.hero;
     if (MAPS[d.map] || d.map === 'random') s.map = d.map;
+    if (validDeck(d.deck)) s.deck = UNIT_TYPES.filter(k => d.deck.includes(k));
     if (d.played) for (const id of HERO_IDS) if (Number.isFinite(d.played[id])) s.played[id] = d.played[id];
     if (Number.isFinite(d.games)) s.games = d.games;
     if (Number.isFinite(d.wins)) s.wins = d.wins;

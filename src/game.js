@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import {
   UNITS, UNIT_TYPES, TEAM, ECON, BASE, DMG_MULT, DMG_VS_BASE, WORLD, TEAM_INFO,
-  HEROES, HERO_BATTLE_XP, HERO_GROW, beats, PAPER_LIFE, TECHS, SKILLS, DIFFICULTY, SNEAK, aiParamsForRank,
+  HEROES, HERO_BATTLE_XP, HERO_GROW, beats, validDeck, DEFAULT_DECK, PAPER_LIFE, TECHS, SKILLS, DIFFICULTY, SNEAK, aiParamsForRank,
 } from './config.js';
 import { crumpleGeometry } from './art.js';
 import { BattleEvents } from './events.js';
@@ -319,6 +319,9 @@ export class Game {
     this.mp = opts.mp || null;
     this.mirror = !!this.mp && this.mp.role === 'guest';
     this.aiParams = opts.aiParams || aiParamsForRank(0, DIFFICULTY.normal);
+    // 出战卡组：[蓝方, 红方]，各自这一局能出哪几种兵。null = 不限（数值模拟、调试时）
+    // 联机时对面的卡组是网络上发来的：不合规就按基础卡组算
+    this.decks = [opts.deck || null, opts.mp && opts.mp.foe && opts.mp.role ? (validDeck(opts.mp.foe.deck) ? opts.mp.foe.deck : opts.mp.foe.deck === undefined ? null : DEFAULT_DECK) : opts.aiDeck || null];
     this.world.reset({ towers: opts.mp ? opts.mp.towers : null, map: (opts.mp && opts.mp.map) || opts.map });
     this.events.clear();
     this.time = 0;
@@ -429,8 +432,10 @@ export class Game {
     return false;
   }
 
+  inDeck(team, type) { return !this.decks[team] || this.decks[team].includes(type); }
+
   canBuy(team, type) {
-    return this.state === 'playing' && this.cooldown[team][type] <= 0 && this.ink[team] >= UNITS[type].cost;
+    return this.state === 'playing' && this.inDeck(team, type) && this.cooldown[team][type] <= 0 && this.ink[team] >= UNITS[type].cost;
   }
 
   /* ---------- 科技 ---------- */

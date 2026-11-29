@@ -426,7 +426,7 @@ export class InputController {
         const el = document.activeElement;
         if (el && el !== document.body && el.blur) el.blur();
       }
-      if (UNIT_KEYS.includes(k)) { this.startPlacement(UNIT_TYPES[UNIT_KEYS.indexOf(k)]); return; }
+      if (UNIT_KEYS.includes(k)) { const t = this.app.ui.deckTypes[UNIT_KEYS.indexOf(k)]; if (t) this.startPlacement(t); return; }
       switch (k) {
         case '5': this.startPlacement('hero'); return;
         case 'q': this.startCast(this.app.game.heroDef.skills[0]); return;

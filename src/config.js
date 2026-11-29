@@ -38,6 +38,22 @@ export const BEATS = {
 };
 export const beats = (a, b) => !!BEATS[a] && BEATS[a].includes(b);
 export const fearedBy = t => Object.keys(BEATS).filter(k => BEATS[k].includes(t));
+// 出战卡组：开局前挑 DECK_SIZE 个兵种带上场，这一局只能出这几种。
+// 剑士是基础兵，必带（模拟里不带剑士的一方胜率只有一成：它是唯一便宜的主力），其余 6 个里挑 4 个
+export const DECK_CORE = 'sword';
+export const DECK_SIZE = 5;
+export const DEFAULT_DECK = ['sword', 'archer', 'cavalry', 'tank', 'guard'];
+// 一副能用的卡组：兵种不重复、数量对、带着剑士
+export function validDeck(d) {
+  return Array.isArray(d) && d.length === DECK_SIZE && new Set(d).size === DECK_SIZE && d.includes(DECK_CORE) && d.every(k => UNIT_TYPES.includes(k));
+}
+// 电脑随机配一副卡组：剑士 + 至少一个远程（弓手 / 坦克），其余随便
+export function randomDeck(rnd = Math.random) {
+  for (;;) {
+    const d = [DECK_CORE, ...UNIT_TYPES.filter(k => k !== DECK_CORE).sort(() => rnd() - 0.5).slice(0, DECK_SIZE - 1)];
+    if (d.includes('archer') || d.includes('tank')) return UNIT_TYPES.filter(k => d.includes(k));
+  }
+}
 // 出兵快捷键（5 留给英雄）
 export const UNIT_KEYS = ['1', '2', '3', '4', '6', '7', '8'];
 

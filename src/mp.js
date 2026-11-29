@@ -2,11 +2,11 @@
 // 房主的浏览器跑整局模拟；加入者把自己的指令发给房主、收战场快照来显示。细节在 game.js 的「联机」一节
 import { Net } from './net.js';
 import { pickTowerCorners } from './world.js';
-import { HEROES } from './config.js';
+import { HEROES, DEFAULT_DECK, validDeck } from './config.js';
 import { heroLevel } from './save.js';
 
 export const MP_RATE = 1 / 15; // 房主每秒发 15 次战场快照
-const defaultLoadout = () => ({ id: 'knight', up: {}, level: 1 });
+const defaultLoadout = () => ({ id: 'knight', up: {}, level: 1, deck: DEFAULT_DECK });
 
 export class Mp {
   constructor(app) {
@@ -35,7 +35,7 @@ export class Mp {
   // 我方的出战配置：英雄、天赋、局外等级（联机时红方英雄也按真人规则算，房主需要知道这些）
   loadout() {
     const a = this.app, id = a.save.hero;
-    return { id, up: { ...(a.save.up[id] || {}) }, level: heroLevel(a.save.heroXp) };
+    return { id, up: { ...(a.save.up[id] || {}) }, level: heroLevel(a.save.heroXp), deck: validDeck(a.save.deck) ? a.save.deck : DEFAULT_DECK };
   }
   refresh() { const s = this.app.screens; if (s.isOpen() && s.page === 'room') s.render(); }
 
