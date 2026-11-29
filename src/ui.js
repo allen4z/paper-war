@@ -49,8 +49,40 @@ export class UI {
   /* ---------------- 构建 HUD ---------------- */
   buildCards() {
     $('heroCard').addEventListener('click', () => this.app.input.startPlacement('hero'));
+    this.bindCardDrag($('heroCard'), 'hero');
+    // 拖卡片出兵：按住卡片拖到战场上松手（点一下卡片再点地面的老办法照样能用）
+    window.addEventListener('pointermove', e => {
+      const d = this.cardDrag, input = this.app.input;
+      if (!d || e.pointerId !== d.id) return;
+      if (!d.on) {
+        if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 14) return;
+        if (input.placing !== d.type) input.startPlacement(d.type);
+        if (input.placing !== d.type) { this.cardDrag = null; return; } // 墨水不够 / 还在冷却 / 英雄已经在场上
+        d.on = true;
+      }
+      input.updateGhost(e.clientX, e.clientY);
+    });
+    const drop = e => {
+      const d = this.cardDrag, input = this.app.input;
+      if (!d || e.pointerId !== d.id) return;
+      this.cardDrag = null;
+      if (!d.on) return;
+      const el = document.elementFromPoint(e.clientX, e.clientY);
+      // 松手在战场上才算数；松在卡片、按钮上就当没拖
+      if (e.type === 'pointerup' && el === this.app.renderer.domElement) input.tryPlace(e.clientX, e.clientY, false);
+      if (input.placing === d.type) input.stopPlacement();
+      this.dragJust = performance.now(); // 松手后紧跟着的那次 click 不算
+    };
+    window.addEventListener('pointerup', drop);
+    window.addEventListener('pointercancel', drop);
     this.buildUnitCards(UNIT_TYPES);
     this.refreshHeroCard();
+  }
+
+  bindCardDrag(el, type) {
+    el.addEventListener('pointerdown', e => { if (e.button === 0) this.cardDrag = { type, x: e.clientX, y: e.clientY, id: e.pointerId, on: false }; });
+    // 按住的卡片会“抓住”这根手指，后面的移动事件才能一直收到
+    el.addEventListener('gotpointercapture', e => { try { el.releasePointerCapture(e.pointerId); } catch (err) { /* ignore */ } });
   }
 
   // 兵种卡片跟着出战卡组走：这一局带了哪几种，下面就摆哪几张（快捷键按顺序 1～4、6～8）
@@ -74,7 +106,8 @@ export class UI {
         <span class="ccost"><svg viewBox="0 0 24 24"><path d="M12 2.5c3.2 4.3 6 7.6 6 11a6 6 0 0 1-12 0c0-3.4 2.8-6.7 6-11z"/></svg>${U.cost}</span>
         <span class="cd"></span>`;
       b.title = `${U.hint} · ${U.tip}`;
-      b.addEventListener('click', () => this.app.input.startPlacement(type));
+      b.addEventListener('click', () => { if (performance.now() - (this.dragJust || 0) > 250) this.app.input.startPlacement(type); });
+      this.bindCardDrag(b, type);
       // 鼠标停在卡片上：弹出这个兵克谁、怕谁
       b.addEventListener('mouseenter', () => this.showCounter(type, b));
       b.addEventListener('mouseleave', () => this.showCounter(this.placingType && this.placingType !== 'hero' ? this.placingType : null));
@@ -190,15 +223,20 @@ export class UI {
   }
 
   // 自动指挥：换方针（quiet = 开局时悄悄设好，不弹提示）
-  setAuto(mode, quiet = false) {
+  // keep = 只刷新按钮的高亮（方针已经由别处设好了，比如点地图集结）
+  setAuto(mode, quiet = false, keep = false) {
     const auto = this.app.auto;
-    auto.setMode(mode);
+    if (!keep) {
+      if (mode === 'rally' && !auto.rally) { this.toast('集结：先别选兵，直接点一下地图上想让全军去的位置', 'me', 3000); return; }
+      auto.setMode(mode);
+    }
     for (const b of $('autoBar').querySelectorAll('[data-auto]')) b.classList.toggle('on', b.dataset.auto === auto.mode);
     if (quiet) return;
     this.toast({
       capture: '占城：部队自己分头去占墨水瓶营地，占完了守在最前面的那个旁边',
       attack: '进攻：全军直奔敌方城堡',
       defend: '回防：全军回到自己城堡门口',
+      rally: '集结：全军去上次插旗的位置；再点地图可以换地方',
       manual: '手动：部队不再自己行动，全靠你选中再点',
     }[auto.mode], 'me', 2600);
     this.updateSelection();

@@ -9,7 +9,10 @@ import { TEAM_INFO, INK } from './config.js';
 
 const PX = 150; // 每个世界单位对应的像素
 const PAD = 8; // 贴图四周留白（像素），给出界的线条用
-const SCALE = 1.22; // 木偶整体比碰撞体积画得大一些，默认视角下更容易看清
+const SCALE0 = 1.22; // 木偶整体比碰撞体积画得大一些，默认视角下更容易看清
+let SCALE = SCALE0;
+// 小屏幕（手机）上再放大一些
+export function setUnitScale(k) { SCALE = SCALE0 * k; }
 const SKIN = '#fbdcb4';
 const BOOT = '#6b4a34';
 const GOLD = '#f6c445';

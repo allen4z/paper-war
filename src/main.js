@@ -12,7 +12,7 @@ import { UI } from './ui.js';
 import { Screens } from './screens.js';
 import { Mp } from './mp.js';
 import { AutoPilot } from './auto.js';
-import { UnitRenderer, UnitLayers } from './units.js';
+import { UnitRenderer, UnitLayers, setUnitScale } from './units.js';
 import { DIFFICULTY, THEMES, HERO_GROW, DEFAULT_DECK, validDeck, randomDeck, aiParamsForRank } from './config.js';
 import { loadSave, writeSave, freshSave, rankOf, heroLevel } from './save.js';
 import { MAPS, MAP_IDS } from './maps.js';
@@ -135,7 +135,7 @@ function boot() {
     // 自动指挥：触屏默认开着（占城），用鼠标的默认手动
     ui.setAuto(touchDevice ? 'capture' : 'manual', true);
     app.input.cam.flip = app.world.mirror ? Math.PI : 0;
-    if (app.world.mirror) app.input.cam.dtz = -HOME_Z; // 镜头一开始稍微偏向对面
+    if (app.world.mirror) app.input.cam.dtz = -app.input.homeZ(); // 镜头一开始稍微偏向对面
     // 联机对局不能暂停、没有课间小游戏
     $('btnMini').classList.toggle('hidden', !!mp);
     $('btnPause').classList.toggle('nomp', !!mp);
@@ -229,7 +229,12 @@ function boot() {
 
   // 界面整体缩放：界面是按 1080×620 以上的窗口排的，屏幕小（手机横屏）就等比缩小，排版不变
   const fitUi = () => {
-    app.uiScale = Math.max(0.45, Math.min(1, window.innerWidth / 1080, window.innerHeight / 620));
+    // 竖屏（手机竖着拿）：界面换成上下排的版式，按 620×1000 排
+    const portrait = window.innerWidth / window.innerHeight < 0.8;
+    document.body.classList.toggle('portrait', portrait);
+    app.uiScale = portrait ? Math.max(0.45, Math.min(1, window.innerWidth / 620, window.innerHeight / 1000)) : Math.max(0.45, Math.min(1, window.innerWidth / 1080, window.innerHeight / 620));
+    // 屏幕小的时候兵画大一号，不然点不中、也看不清
+    setUnitScale(portrait && window.innerWidth < 700 ? 1.55 : app.uiScale < 0.8 ? 1.25 : 1);
     const st = document.documentElement.style;
     st.setProperty('--ui', app.uiScale.toFixed(3));
     // 手机浏览器里 100vh 把地址栏、工具栏也算进去，比真正看得见的高：界面的宽高一律用实际量到的窗口大小

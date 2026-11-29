@@ -2,11 +2,12 @@
 //   占城：部队自己分头去占还没到手的墨水瓶，都占完了就守在最靠前的那个瓶子旁边
 //   进攻：全军直奔敌方城堡
 //   回防：全军回到自己城堡门口
+//   集结：没选中任何兵的时候点一下地图，全军去那里（点敌方城堡 = 进攻，点自己的城堡 = 回防）
 //   手动：不管，和以前一样自己选、自己点
 // 手动给某支部队下了命令，它就归你管，直到你再按一次上面的按钮（那时全军重新听自动指挥）。
 import { TEAM } from './config.js';
 
-export const AUTO_MODES = { capture: '占城', attack: '进攻', defend: '回防', manual: '手动' };
+export const AUTO_MODES = { capture: '占城', attack: '进攻', defend: '回防', rally: '集结', manual: '手动' };
 
 export class AutoPilot {
   constructor(app) {
@@ -20,6 +21,12 @@ export class AutoPilot {
     this.t = 0;
     // 换方针：全军（包括之前手动接管的）重新听指挥
     for (const s of this.app.game.squads) if (s.team === TEAM.PLAYER) { s.auto = this.mode !== 'manual'; s.autoKey = null; }
+  }
+
+  // 点地图插一面集结旗：听指挥的部队都去那里，之后新出的兵也去
+  rallyTo(x, z) {
+    this.setMode('rally');
+    this.rally = { x, z, n: (this.rally ? this.rally.n : 0) + 1 };
   }
 
   // 玩家亲手下了命令的部队：不再替它做主
@@ -43,6 +50,11 @@ export class AutoPilot {
     const go = (s, key, x, z) => { if (s.autoKey === key) return; s.autoKey = key; g.orderMove([s], x, z, true); };
     if (this.mode === 'attack') {
       for (const s of list) if (s.autoKey !== 'atk' && foe.alive) { s.autoKey = 'atk'; g.orderAttack([s], foe); s.auto = true; }
+      return;
+    }
+    if (this.mode === 'rally' && this.rally) {
+      const r = this.rally;
+      list.forEach((s, i) => go(s, 'r' + r.n, r.x + ((i % 4) - 1.5) * 2.4, r.z - fwd * Math.floor(i / 4) * 2));
       return;
     }
     if (this.mode === 'defend') {

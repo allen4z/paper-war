@@ -5,6 +5,7 @@ import { UNITS, UNIT_TYPES, UNIT_KEYS, TEAM, SKILLS, BASE, WORLD } from './confi
 const clamp = THREE.MathUtils.clamp;
 // 开局镜头看向哪里（z）：往自己这边偏，让自己的城堡和部署圈露在底部那排卡片的上方，不被界面挡住
 export const HOME_Z = 10.5;
+const ZMAX = 260; // 镜头最远能拉多远（竖屏要拉得很远才装得下整张图）
 
 export class InputController {
   // app: { renderer, camera, view, game, world, fx, sound, ui, tex, scene, state, time }
@@ -13,7 +14,7 @@ export class InputController {
     this.el = app.renderer.domElement;
     this.onResize(true);
     // flip：联机的加入者从对面看战场（自己的城堡在下方），镜头整体转 180°
-    this.cam = { yaw: 0, pitch: 0.9, dist: this.homeDist(), tx: 0, tz: HOME_Z, dyaw: 0, dpitch: 0.9, ddist: this.homeDist(), dtx: 0, dtz: HOME_Z, flip: 0 };
+    this.cam = { yaw: 0, pitch: 0.9, dist: this.homeDist(), tx: 0, tz: this.homeZ(), dyaw: 0, dpitch: this.homePitch(), ddist: this.homeDist(), dtx: 0, dtz: this.homeZ(), flip: 0 };
     this.menuMode = true;
     this.placing = null; // 正在部署的兵种（'hero' = 英雄）
     this.casting = null; // 正在瞄准的英雄技能
@@ -44,18 +45,26 @@ export class InputController {
   // 纸变高了（44 → 52），镜头跟着拉远一点，开局还是能看到整张纸
   // 窗口还没有尺寸时（0×0）宽高比是 NaN，按 1.65 算，免得镜头距离变成 NaN 之后再也回不来
   aspect() { return window.innerWidth / window.innerHeight || 1.65; }
-  homeDist() { return 54 * (WORLD.paperH / 44) * 1.02 * Math.max(1, 1.65 / this.aspect()); }
+  // 竖屏：整张图按宽度塞进屏幕（地图在屏幕上接近正方形，上下留给界面），俯视角更大一点
+  portrait() { return this.aspect() < 0.8; }
+  homeZ() { return this.portrait() ? 0.5 : HOME_Z; }
+  homePitch() { return this.portrait() ? 1.12 : 0.9; }
+  homeDist() {
+    if (this.portrait()) return (WORLD.playW + 4) / (2 * Math.tan(this.app.camera.fov * Math.PI / 360) * this.aspect());
+    return 54 * (WORLD.paperH / 44) * 1.02 * Math.max(1, 1.65 / this.aspect());
+  }
 
   onResize(init = false) {
     this.fit = Math.max(1, 1.65 / this.aspect());
     if (init || this.menuMode) return;
     // 窗口变窄时保证战场还能装下
-    this.cam.ddist = Math.max(this.cam.ddist, this.homeDist());
+    // 转屏 / 改窗口大小：镜头回到这个方向下的默认位置
+    Object.assign(this.cam, { ddist: this.homeDist(), dpitch: this.homePitch(), dtz: this.cam.flip ? -this.homeZ() : this.homeZ(), dtx: 0 });
   }
 
   startGame() {
     this.menuMode = false;
-    Object.assign(this.cam, { dyaw: 0, dpitch: 0.9, ddist: this.homeDist(), dtx: 0, dtz: HOME_Z });
+    Object.assign(this.cam, { dyaw: 0, dpitch: this.homePitch(), ddist: this.homeDist(), dtx: 0, dtz: this.homeZ() });
     this.keys.clear();
     this.stopPlacement();
     this.stopCast();
@@ -104,7 +113,7 @@ export class InputController {
     if (this.pinch && this.pointers.size >= 2) {
       const [a, b] = [...this.pointers.values()];
       const d = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
-      this.cam.ddist = clamp(this.pinch.dist * this.pinch.d / Math.max(20, d), 24, 110);
+      this.cam.ddist = clamp(this.pinch.dist * this.pinch.d / Math.max(20, d), 24, ZMAX);
       this.cam.dyaw = clamp(this.cam.dyaw - (mx - this.pinch.mx) * 0.004, -1.3, 1.3);
       this.cam.dpitch = clamp(this.cam.dpitch + (my - this.pinch.my) * 0.004, 0.6, 1.15);
       this.pinch.mx = mx;
@@ -181,7 +190,7 @@ export class InputController {
   onWheel(e) {
     e.preventDefault();
     const dir = Math.sign(e.deltaY) || 1;
-    this.cam.ddist = clamp(this.cam.ddist * (dir > 0 ? 1.09 : 0.92), 24, 110);
+    this.cam.ddist = clamp(this.cam.ddist * (dir > 0 ? 1.09 : 0.92), 24, ZMAX);
   }
 
   drawBox(d) {
@@ -245,7 +254,7 @@ export class InputController {
   // 这里沿着射线取一圈采样点，只要有一点落在城堡的“圆柱”里（半径 = 城堡半径 + 0.6，高 7.5），就算点中了城堡。
   rayHitsBase(ray, b) {
     const r = BASE.radius + 0.6, o = ray.origin, d = ray.direction;
-    for (let t = 2; t < 160; t += 0.4) {
+    for (let t = 2; t < 420; t += 0.4) { // 竖屏时镜头拉得很远，射线要走得够长才碰得到城堡
       const y = o.y + d.y * t;
       if (y < -0.2) break;
       if (y > 7.5) continue;
@@ -277,7 +286,18 @@ export class InputController {
       this.app.sound.play('select');
       return;
     }
-    if (g.selected.size) this.issueOrder(pick);
+    if (g.selected.size) { this.issueOrder(pick); return; }
+    // 什么都没选中、又开着自动指挥：点地图 = 全军去那里；点敌方城堡 = 进攻；点自己的城堡 = 回防
+    const auto = this.app.auto, ui = this.app.ui;
+    if (auto.mode === 'manual') return;
+    if (pick.base) { ui.setAuto(pick.base.team === TEAM.PLAYER ? 'defend' : 'attack'); return; }
+    const p = pick.unit ? { x: pick.unit.x, z: pick.unit.z } : pick.ground;
+    if (!p || !g.inField(p.x, p.z, 0)) return;
+    auto.rallyTo(p.x, p.z);
+    ui.setAuto('rally', true, true);
+    this.app.fx.marker(p.x, p.z, '#3f7df2', { r: 1.6, dur: 1.4 });
+    this.app.fx.ring(p.x, p.z, 2.4, '#3f7df2', 0.7);
+    this.app.sound.play('order');
   }
 
   orderAt(cx, cy) {
@@ -461,11 +481,11 @@ export class InputController {
         case 'm': this.app.ui.toggleSound(); return;
         case 'n': this.app.ui.toggleMusic(); return;
         case 'g': this.app.ui.startMiniGame(); return;
-        case 'f': Object.assign(this.cam, { dtx: 0, dtz: this.cam.flip ? -HOME_Z : HOME_Z, dyaw: 0 }); return;
+        case 'f': Object.assign(this.cam, { dtx: 0, dtz: this.cam.flip ? -this.homeZ() : this.homeZ(), dyaw: 0 }); return;
         case 'z': this.cam.dyaw = clamp(this.cam.dyaw + 0.4, -1.3, 1.3); return;
         case 'x': this.cam.dyaw = clamp(this.cam.dyaw - 0.4, -1.3, 1.3); return;
-        case '+': case '=': this.cam.ddist = clamp(this.cam.ddist * 0.85, 24, 110); return;
-        case '-': case '_': this.cam.ddist = clamp(this.cam.ddist * 1.18, 24, 110); return;
+        case '+': case '=': this.cam.ddist = clamp(this.cam.ddist * 0.85, 24, ZMAX); return;
+        case '-': case '_': this.cam.ddist = clamp(this.cam.ddist * 1.18, 24, ZMAX); return;
         case 'a':
           if (e.ctrlKey || e.metaKey) { e.preventDefault(); this.selectAll(); return; }
           break;
@@ -479,8 +499,8 @@ export class InputController {
     const c = this.cam, app = this.app;
     if (this.menuMode) {
       c.dyaw = Math.sin(app.time * 0.18) * 0.3;
-      c.dpitch = 0.86;
-      c.ddist = 57 * (WORLD.paperH / 44) * 0.94 * this.fit;
+      c.dpitch = this.portrait() ? 1.05 : 0.86;
+      c.ddist = this.portrait() ? this.homeDist() * 1.05 : 57 * (WORLD.paperH / 44) * 0.94 * this.fit;
       c.dtx = 0;
       c.dtz = 3;
     }

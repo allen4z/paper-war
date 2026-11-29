@@ -777,13 +777,6 @@ html, body { overscroll-behavior: none; -webkit-touch-callout: none; -webkit-tap
 /* 触屏上按钮按得准一点：系统按钮加大，新手便签缩短 */
 body.touch .sbtn { min-width: 54px; min-height: 54px; }
 body.touch #hint { max-width: 420px; font-size: 13px; }
-/* 竖屏的小屏幕：盖一层提示，请玩家横过来 */
-#rotate { display: none; position: fixed; inset: 0; z-index: 30; background: #14302a; color: #f5f0e1; place-items: center; text-align: center; font-family: var(--hand); }
-#rotate b { display: block; font-size: 26px; margin-bottom: 8px; }
-#rotate span { font-size: 15px; opacity: 0.85; }
-#rotate div::before { content: ''; display: block; width: 54px; height: 92px; margin: 0 auto 18px; border: 4px solid #f5f0e1; border-radius: 12px; animation: turnPhone 2.2s ease-in-out infinite; }
-@keyframes turnPhone { 0%, 25% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
-@media (orientation: portrait) and (max-width: 720px) { #rotate { display: grid; } }
 
 /* ---------- 自动指挥 ---------- */
 #autoBar { display: inline-flex; align-items: center; gap: 0; pointer-events: auto; }
@@ -795,3 +788,43 @@ body.touch #hint { max-width: 420px; font-size: 13px; }
 #autoBar button:first-of-type { border-radius: 10px 0 0 10px; margin-left: 0; }
 #autoBar button:last-of-type { border-radius: 0 10px 10px 0; }
 #autoBar button.on { background: var(--gold); position: relative; z-index: 1; }
+
+/* ---------- 竖屏（手机竖着拿）：地图在屏幕中间，界面排在上下的空白里 ---------- */
+body.portrait #topbar { flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+body.portrait .tl { flex-direction: row; align-items: center; }
+body.portrait #versus { order: 3; width: 100%; justify-content: center; }
+body.portrait #topbar .tr { margin-right: 0; grid-auto-flow: column; align-items: center; }
+body.portrait #sysbtns { top: 172px; left: 8px; right: 8px; flex-direction: row; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+body.portrait #hint { top: 236px; left: 8px; max-width: 360px; font-size: 13px; }
+body.portrait #centerTop { top: 236px; }
+body.portrait #bottomLeft { left: 8px; right: 8px; bottom: 12px; gap: 8px; }
+body.portrait #skillbar { flex-wrap: wrap; row-gap: 6px; transform: none; max-width: 100%; }
+body.portrait #skillbar .vsep { display: none; }
+body.portrait #cards { gap: 5px; }
+body.portrait .card { width: 80px; height: 118px; }
+body.portrait .card img { height: 70px; }
+body.portrait .cname { top: 73px; font-size: 12.5px; }
+body.portrait .card.hero { width: 92px; }
+body.portrait .card.hero img { height: 74px; }
+body.portrait #placingTip { bottom: 300px; left: 8px; right: 8px; max-width: none; transform: none; text-align: center; }
+body.portrait #selpanel { left: auto; right: 8px; top: 236px; bottom: auto; max-width: 290px; }
+body.portrait #selpanel .crs { display: none; }
+body.portrait #autoBar button { padding: 10px 12px; font-size: 16px; }
+/* 作业本：标签栏横到顶上，内容单列 */
+body.portrait .sheet { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); width: 97%; height: 97%; }
+body.portrait .rail { flex-direction: row; align-items: center; gap: 6px; padding: 6px 8px; border-right: 0; border-bottom: 2px dashed rgba(43,37,33,0.28); overflow-x: auto; }
+body.portrait .rail-logo, body.portrait .rail-foot .ver { display: none; }
+body.portrait .rail-tabs { flex-direction: row; }
+body.portrait .rail-tabs .tab { white-space: nowrap; }
+body.portrait .rail-foot { margin: 0 0 0 auto; padding: 0; flex-direction: row; }
+body.portrait .pages { padding: 12px 14px 16px; }
+body.portrait .home { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+body.portrait .home-side { position: static; order: -1; flex-direction: row; flex-wrap: wrap; gap: 8px; }
+body.portrait .home-side .home-cta { flex: 1 1 100%; }
+body.portrait .home-side .panel { flex: 1 1 240px; }
+body.portrait .home-side .quick { display: none; }
+body.portrait .title { font-size: 44px; }
+body.portrait .deck-cards { grid-template-columns: repeat(5, 1fr); }
+body.portrait .roster, body.portrait .unit-grid, body.portrait .hero-grid { grid-template-columns: repeat(2, 1fr); }
+body.portrait .hero-detail, body.portrait .rank, body.portrait .how-grid, body.portrait .keys-table { grid-template-columns: minmax(0, 1fr); }
+body.portrait .matrix-wrap { overflow-x: auto; }
