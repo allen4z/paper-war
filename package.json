@@ -8,6 +8,7 @@
     "start": "node server.mjs",
     "open": "node server.mjs --open",
     "check": "node tools/sim.mjs check",
-    "sim": "node tools/sim.mjs"
+    "sim": "node tools/sim.mjs",
+    "stamp": "node tools/stamp.mjs"
   }
 }
