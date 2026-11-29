@@ -132,7 +132,7 @@ function boot() {
     app.setTheme(ui.diff);
     app.state = 'playing';
     app.input.startGame();
-    // 自动指挥：触屏默认开着（占瓶），用鼠标的默认手动
+    // 自动指挥：触屏默认开着（占城），用鼠标的默认手动
     ui.setAuto(touchDevice ? 'capture' : 'manual', true);
     app.input.cam.flip = app.world.mirror ? Math.PI : 0;
     if (app.world.mirror) app.input.cam.dtz = -HOME_Z; // 镜头一开始稍微偏向对面

@@ -1,12 +1,12 @@
 // 自动指挥：手机上圈选、点兵很费劲，所以可以把部队交给它管——你只管出什么兵、出在哪，再用三个按钮定大方向。
-//   占瓶：部队自己分头去占还没到手的墨水瓶，都占完了就守在最靠前的那个瓶子旁边
+//   占城：部队自己分头去占还没到手的墨水瓶，都占完了就守在最靠前的那个瓶子旁边
 //   进攻：全军直奔敌方城堡
 //   回防：全军回到自己城堡门口
 //   手动：不管，和以前一样自己选、自己点
 // 手动给某支部队下了命令，它就归你管，直到你再按一次上面的按钮（那时全军重新听自动指挥）。
 import { TEAM } from './config.js';
 
-export const AUTO_MODES = { capture: '占瓶', attack: '进攻', defend: '回防', manual: '手动' };
+export const AUTO_MODES = { capture: '占城', attack: '进攻', defend: '回防', manual: '手动' };
 
 export class AutoPilot {
   constructor(app) {
@@ -49,7 +49,7 @@ export class AutoPilot {
       list.forEach((s, i) => go(s, 'home', base.x + ((i % 5) - 2) * 2.6, base.z + fwd * (6 + Math.floor(i / 5) * 1.8)));
       return;
     }
-    // 占瓶：还没到手的瓶子，每支部队挑一个又近、去的人又少的
+    // 占城：还没到手的瓶子，每支部队挑一个又近、去的人又少的
     const need = world.pots.filter(p => p.owner !== TEAM.PLAYER);
     if (!need.length) {
       // 都占完了：守在离敌人最近的那个瓶子旁边（靠自己这一侧）
