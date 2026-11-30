@@ -501,6 +501,15 @@ export class Game {
     return !!(s && s.sneak && s.exposeT <= 0);
   }
 
+  // 对手潜行的部队在玩家这边根本不画出来；自己的兵或城堡贴近了（比发现距离稍远一点）才显形
+  hiddenFromPlayer(u) {
+    if (u.team === TEAM.PLAYER || !this.sneaking(u)) return false;
+    const b = this.world.bases[TEAM.PLAYER];
+    if (b.alive && Math.hypot(b.x - u.x, b.z - u.z) < b.radius + SNEAK.reveal + 1.3) return false;
+    for (const o of this.units) if (o.alive && o.team === TEAM.PLAYER && this.edgeDist(o, u) < SNEAK.reveal + 1.3) return false;
+    return true;
+  }
+
   // 潜行小队此刻打出的一击算不算偷袭（伤害翻倍）：还在隐匿中，或者处在第一击之后的偷袭窗口里
   surprise(from) {
     const s = from && from.squad;
@@ -2539,6 +2548,8 @@ export class Game {
       const sp = u.vis.spec;
       // 潜行中的人变成深色的影子，脚下有一圈灰环
       const ghost = this.sneaking(u) ? 1 : 0;
+      u.hidden = !!ghost && this.hiddenFromPlayer(u);
+      if (u.hidden) { u.vis.animate(dt, { x: u.x, z: u.z, hidden: true }); continue; }
       const fly = u.T.fly ? 2.3 + Math.sin(time * 2.4 + u.id) * 0.18 : 0;
       const gy = fly ? 0 : this.world.groundY(u.x, u.z); // 站在纸山上时连同影子一起抬高
       u.vis.animate(dt, {

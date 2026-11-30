@@ -157,6 +157,8 @@ body[data-theme="hard"] .menu-card { background: #f8f0dd repeating-linear-gradie
 .skill:hover { transform: scale(1.08); }
 .skill.active { outline: 3px dashed var(--gold); outline-offset: 2px; }
 .skill.off { filter: grayscale(0.7); opacity: 0.6; }
+.skill.on { background: #5b6475; color: #fff; border-color: #2f3542; }
+.skill.part { background: #d9dde6; }
 .skill.locked { filter: grayscale(1); opacity: 0.55; }
 .skill.wide {
   width: auto; border-radius: 24px 12px 26px 13px / 13px 26px 12px 24px; padding: 0 12px 0 8px;
@@ -829,7 +831,7 @@ body.portrait .roster, body.portrait .unit-grid, body.portrait .hero-grid { grid
 body.portrait .hero-detail, body.portrait .rank, body.portrait .how-grid, body.portrait .keys-table { grid-template-columns: minmax(0, 1fr); }
 body.portrait .matrix-wrap { overflow-x: auto; }
 
-/* 竖屏顶部精简：只留暂停、潜行、全选，其余收进「⋯」；军衔和部队数先不显示 */
+/* 竖屏顶部精简：只留暂停、全选，其余收进「⋯」；军衔和部队数先不显示 */
 .sbtn.more { display: none; font-size: 22px; font-weight: 700; }
 body.portrait .sbtn.more { display: grid; place-items: center; }
 body.portrait #sysbtns .minor { display: none; }

@@ -886,6 +886,7 @@ export class UnitVisual {
   animate(dt, s) {
     const P = this.P;
     this.root.position.set(s.x, s.y || 0, s.z); // y：站在纸山上时被抬高
+    if (s.hidden) { this.root.visible = this.hp.visible = false; return; } // 对手潜行中：不画
     this.root.rotation.y = Math.atan2(s.camX - s.x, s.camZ - s.z);
 
     // 朝向：沿 X 镜像翻面

@@ -248,7 +248,7 @@ export class InputController {
     if (ray.intersectPlane(this.plane, this.hitV)) out.ground = { x: this.hitV.x, z: this.hitV.z };
     let best = Infinity;
     for (const u of this.app.game.units) {
-      if (!u.alive) continue;
+      if (!u.alive || u.hidden) continue; // 看不见的潜行敌人也点不到
       const big = u.type === 'tank' || u.type === 'catapult';
       this.sphere.center.set(u.x, (big ? 0.7 : u.isHero ? 1.2 : 0.95) + (u.T.fly ? 2.3 : 0), u.z);
       this.sphere.radius = (big ? 1.5 : u.isHero ? 1.2 : 0.95) * (this.touchPick ? 1.7 : 1); // 手指比鼠标粗：触屏上好点一些
@@ -323,12 +323,13 @@ export class InputController {
     this.issueOrder(this.pick(cx, cy));
   }
 
-  // 潜行开关（快捷键 T / 右侧按钮）：对选中的部队生效
+  // 潜行开关（快捷键 T / 技能栏按钮）：对选中的部队生效；什么都没选就是全军（手机上不好圈选）
   toggleSneak() {
     if (this.app.state !== 'playing') return;
     const g = this.app.game;
-    const list = [...g.selected].filter(s => s.units.length);
-    if (!list.length) { this.app.ui.toast('先选中要潜行的部队', 'warn'); return; }
+    let list = [...g.selected].filter(s => s.units.length);
+    if (!list.length) list = g.squads.filter(s => s.team === TEAM.PLAYER && s.units.length && !g.squadT(s).building);
+    if (!list.length) { this.app.ui.toast('场上还没有部队', 'warn'); return; }
     g.toggleSneak(list);
   }
 

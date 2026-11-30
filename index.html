@@ -8,8 +8,8 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>纸上战争 3D</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='5' width='26' height='22' rx='3' fill='%23fbf6e6' stroke='%232b2521' stroke-width='2'/%3E%3Cpath d='M7 12h18M7 17h18M7 22h12' stroke='%233f7df2' stroke-width='1.5'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="./style.css?v=2611300605" />
-  <script type="importmap">{"imports":{"three":"./vendor/three.module.js","./src/ai.js":"./src/ai.js?v=2611300605","./src/art.js":"./src/art.js?v=2611300605","./src/audio.js":"./src/audio.js?v=2611300605","./src/auto.js":"./src/auto.js?v=2611300605","./src/badge.js":"./src/badge.js?v=2611300605","./src/config.js":"./src/config.js?v=2611300605","./src/events.js":"./src/events.js?v=2611300605","./src/fx.js":"./src/fx.js?v=2611300605","./src/game.js":"./src/game.js?v=2611300605","./src/input.js":"./src/input.js?v=2611300605","./src/main.js":"./src/main.js?v=2611300605","./src/maps.js":"./src/maps.js?v=2611300605","./src/minigames.js":"./src/minigames.js?v=2611300605","./src/mp.js":"./src/mp.js?v=2611300605","./src/net.js":"./src/net.js?v=2611300605","./src/path.js":"./src/path.js?v=2611300605","./src/save.js":"./src/save.js?v=2611300605","./src/screens.js":"./src/screens.js?v=2611300605","./src/ui.js":"./src/ui.js?v=2611300605","./src/units.js":"./src/units.js?v=2611300605","./src/world.js":"./src/world.js?v=2611300605"}}</script>
+  <link rel="stylesheet" href="./style.css?v=2611300752" />
+  <script type="importmap">{"imports":{"three":"./vendor/three.module.js","./src/ai.js":"./src/ai.js?v=2611300752","./src/art.js":"./src/art.js?v=2611300752","./src/audio.js":"./src/audio.js?v=2611300752","./src/auto.js":"./src/auto.js?v=2611300752","./src/badge.js":"./src/badge.js?v=2611300752","./src/config.js":"./src/config.js?v=2611300752","./src/events.js":"./src/events.js?v=2611300752","./src/fx.js":"./src/fx.js?v=2611300752","./src/game.js":"./src/game.js?v=2611300752","./src/input.js":"./src/input.js?v=2611300752","./src/main.js":"./src/main.js?v=2611300752","./src/maps.js":"./src/maps.js?v=2611300752","./src/minigames.js":"./src/minigames.js?v=2611300752","./src/mp.js":"./src/mp.js?v=2611300752","./src/net.js":"./src/net.js?v=2611300752","./src/path.js":"./src/path.js?v=2611300752","./src/save.js":"./src/save.js?v=2611300752","./src/screens.js":"./src/screens.js?v=2611300752","./src/ui.js":"./src/ui.js?v=2611300752","./src/units.js":"./src/units.js?v=2611300752","./src/world.js":"./src/world.js?v=2611300752"}}</script>
 </head>
 <body data-theme="normal">
   <canvas id="scene"></canvas>
@@ -50,6 +50,7 @@
       <div id="skillbar">
         <!-- 前三个是出战英雄的技能，开局时由界面按英雄生成 -->
         <span id="heroSkills" class="hskills"></span>
+        <button class="skill wide" id="btnSneak" type="button" title="潜行 / 取消潜行（T）：对选中的部队生效，没选就是全军。潜行时移动变慢，对手看不见，贴近才会被发现；第一击伤害翻倍"><span>潜行</span><kbd>T</kbd></button>
         <i class="vsep"></i>
         <button class="tech" data-tech="atk" type="button"><img alt=""><span class="tname"></span><span class="tlv"></span><span class="tcost"></span></button>
         <button class="tech" data-tech="hp" type="button"><img alt=""><span class="tname"></span><span class="tlv"></span><span class="tcost"></span></button>
@@ -88,7 +89,6 @@
       <button class="sbtn minor" id="btnMusic" type="button" title="音乐开关（N）">
         <svg viewBox="0 0 24 24"><path d="M9 18.5A2.5 2.5 0 1 1 7 16V6l11-2v11.5a2.5 2.5 0 1 1-2-2.45V7.4l-7 1.3v9.8z"/></svg>
       </button>
-      <button class="sbtn wide" id="btnSneak" type="button" title="潜行 / 取消潜行（T）：选中部队后点这里。潜行时移动变慢、敌人贴近才发现、箭塔看不见；第一击伤害翻倍">潜行</button>
       <button class="sbtn wide" id="btnAll" type="button" title="选中全部部队（Ctrl+A）">全选</button>
       <button class="sbtn wide minor" id="btnHero" type="button" title="英雄（O）">英雄</button>
       <button class="sbtn minor" id="btnHelp" type="button" title="怎么玩（H）">?</button>
@@ -158,6 +158,6 @@
       });
     }
   </script>
-  <script type="module" src="./src/main.js?v=2611300605"></script>
+  <script type="module" src="./src/main.js?v=2611300752"></script>
 </body>
 </html>
