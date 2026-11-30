@@ -1810,8 +1810,9 @@ export class Game {
       z.t += dt;
       z.acc += dt;
       if (z.kind === 'rain') {
-        while (z.acc >= 0.45) {
-          z.acc -= 0.45;
+        const tick = z.tick || 0.45;
+        while (z.acc >= tick) {
+          z.acc -= tick;
           const live = this.isAlive(z.src);
           const src = live ? z.src : { type: 'hero', team: z.team };
           for (const o of this.units) {
@@ -1999,10 +2000,12 @@ export class Game {
         break;
       }
       case 'rain':
-        this.zones.push({ kind: 'rain', x, z, r: S.r, t: 0, dur: 3, acc: 0.45, dmg: dmg * 0.42, team: h.team, src: h });
+        // 持续伤害：6 秒里每 0.6 秒一下，一共 10 下、合计 170% 攻击（原来是 3 秒 7 下合计 294%，站着的兵两秒就没）。
+        // 第一下要等 0.6 秒才落：看到红圈走出去就能少挨大半
+        this.zones.push({ kind: 'rain', x, z, r: S.r, t: 0, dur: 6, tick: 0.6, acc: 0, dmg: dmg * 0.17, team: h.team, src: h });
         // 落点圈留满 3 秒：看得清雨下在哪、下到什么时候
-        this.fx.area(x, z, S.r, '#2b3f6b', 3, 'soft', 0.55);
-        this.fx.marker(x, z, '#ee574c', { r: S.r, dur: 3.2, tex: 'ringDash', from: 0.85 });
+        this.fx.area(x, z, S.r, '#2b3f6b', 6, 'soft', 0.5);
+        this.fx.marker(x, z, '#ee574c', { r: S.r, dur: 6.2, tex: 'ringDash', from: 0.85 });
         this.sound.play('bow', 0.9);
         break;
       case 'shield': {

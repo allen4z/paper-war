@@ -360,7 +360,7 @@ export const SKILLS = {
   // 直尺射手
   triple: { name: '三连矢', key: 'Q', cd: 9, r: 2.8, cast: 11, aim: 'volley', desc: '朝目标附近的敌人连射 3 支铅笔，每支 120% 攻击' },
   hop: { name: '折尺跃', key: 'E', cd: 11, r: 1.4, cast: 7, aim: 'leap', desc: '瞬间跳到目标点，3 秒内攻击速度 +60%' },
-  rain: { name: '墨雨', key: 'R', cd: 28, r: 3.2, cast: 12, aim: 'aoe', desc: '目标区域下 3 秒铅笔雨，范围内的敌人持续受伤' },
+  rain: { name: '墨雨', key: 'R', cd: 28, r: 3.2, cast: 12, aim: 'aoe', desc: '目标区域下 6 秒铅笔雨：站在里面的敌人每 0.6 秒挨一下（合计 170% 攻击），走出去就不挨了' },
   // 胶带盾卫
   shield: { name: '胶带护盾', key: 'Q', cd: 12, r: 3.2, cast: 7, aim: 'mates', desc: '给目标附近的友军套上一层护盾，持续 6 秒' },
   glue: { name: '粘脚胶带', key: 'E', cd: 14, r: 2.5, cast: 8, aim: 'aoe', desc: '在目标区域贴一条胶带：上面的敌人被粘住 1 秒，之后移速减半' },
