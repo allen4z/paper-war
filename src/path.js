@@ -14,6 +14,7 @@ export class NavGrid {
     this.blocked = new Uint8Array(this.cols * this.rows);
     // 陡地（能走，但有代价）：1 = 纸山（爬上去慢，寻路宁可绕路），2 = 墨渍（只是走得慢）
     this.rough = new Uint8Array(this.cols * this.rows);
+    this.small = new Uint8Array(this.cols * this.rows); // 墨水瓶、树、纸团这类绕一步就过去的小障碍
     // 城门格：城堡外壳没破时，只有这座城的主人能走（敌人得先把外壳打破）
     this.gates = [new Uint8Array(N), new Uint8Array(N)];
     this.castles = [null, null]; // 每座城堡挡路的格子（外壳 + 主楼），外壳打破时要把外壳那部分放开
@@ -48,7 +49,7 @@ export class NavGrid {
     for (let cz = r0; cz <= r1; cz++) {
       for (let cx = c0; cx <= c1; cx++) {
         const dx = this.centerX(cx) - x, dz = this.centerZ(cz) - z;
-        if (dx * dx + dz * dz <= r * r) this.blocked[cz * this.cols + cx] = 1;
+        if (dx * dx + dz * dz <= r * r) this.blocked[cz * this.cols + cx] = this.small[cz * this.cols + cx] = 1;
       }
     }
   }
@@ -63,6 +64,7 @@ export class NavGrid {
   // 换地图：把障碍、陡地、城堡全部清掉重来
   clear() {
     this.blocked.fill(0);
+    this.small.fill(0);
     this.rough.fill(0);
     this.gates[0].fill(0);
     this.gates[1].fill(0);
@@ -126,6 +128,17 @@ export class NavGrid {
       if (this.blockedAt(x0 + dx * t, z0 + dz * t, team)) return false;
     }
     return true;
+  }
+
+  // 两点之间有没有隔着墙、河、城墙。墨水瓶、树、纸团不算：绕一步就过去了
+  wallBetween(x0, z0, x1, z1, team = -1) {
+    const dx = x1 - x0, dz = z1 - z0;
+    const steps = Math.ceil(Math.hypot(dx, dz) / (this.cell * 0.5));
+    for (let i = 1; i <= steps; i++) {
+      const x = x0 + dx * i / steps, z = z0 + dz * i / steps;
+      if (this.blockedAt(x, z, team) && !this.small[this.index(x, z)]) return true;
+    }
+    return false;
   }
 
   /* ---------- 城堡布局 ---------- */

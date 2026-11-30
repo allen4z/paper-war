@@ -764,7 +764,7 @@ export class Game {
     if (o.T.fly && !this.antiAir(u)) return false;
     if (u.T.fly) return true; // 飞过去就是了
     if (u.T.range >= 2.5 && this.edgeDist(u, o) <= rng) return true;
-    return this.nav.lineClear(u.x, u.z, o.x, o.z, 0, u.team);
+    return !this.nav.wallBetween(u.x, u.z, o.x, o.z, u.team);
   }
 
   // 集火目标的“落脚点”：打单位就走到它脚下；打城堡则从这支小队所在的方向贴近，
@@ -1214,7 +1214,9 @@ export class Game {
           // 已经够得着目标：趁装箭的工夫走回队形位置，边走边射。
           // 队形位置也得在射程内才走——否则会在射程边缘一来一回地拉扯
           const sl = this.slotOf(u), ddx = sl.x - u.x, ddz = sl.z - u.z;
-          if (ddx * ddx + ddz * ddz > 0.25 && this.edgeDist(sl, tg) < rng * 0.95) { mode = 1; px = sl.x; pz = sl.z; spd = s.arrived ? 0.8 : 1; }
+          // 队形位置比现在离目标更近、而且近到六成射程以内，也不走：远程兵接敌就停下来打，不跟着队伍走到敌人脸上
+          const dsl = this.edgeDist(sl, tg);
+          if (ddx * ddx + ddz * ddz > 0.25 && dsl < rng * 0.95 && (dsl > rng * 0.6 || dsl >= d)) { mode = 1; px = sl.x; pz = sl.z; spd = s.arrived ? 0.8 : 1; }
         }
       }
       if (!tg) {
