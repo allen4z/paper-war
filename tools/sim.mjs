@@ -8,6 +8,7 @@
 //   node tools/sim.mjs ladder [每格几场]        电脑玩家打单机三个难度 × 三档军衔，看难度曲线
 //   node tools/sim.mjs herovs [每格几场]        一位英雄对 INK（默认 220）墨水的兵 —— 看小兵打不打得动英雄
 //   node tools/sim.mjs decks [局数]             两边各随机带 5 个兵种，看哪个兵种非带不可 / 带了就亏
+//   node tools/sim.mjs cap [每种几场]           部队数量上限的几种方案对比
 //   node tools/sim.mjs styles [每格几场]        快攻 / 后期 / 龟缩 / 均衡 四种流派互打
 //   node tools/sim.mjs snowball [每图几场]      90 秒时收入领先的一方最后赢了多少 —— 看先占营地是不是就赢定了
 //   node tools/sim.mjs maps [每图几场]            每张地图蓝红胜率（应该接近 50%）和平均时长
@@ -60,6 +61,7 @@ function match(o = {}) {
   const diff = DIFFICULTY[o.diff || 'hard'], tier = o.tier === undefined ? 3 : +o.tier, lvl = +(o.lvl || 4);
   const mk = () => ({ ...aiParamsForRank(tier, diff), hero: o.hero !== '0', focusHero: false });
   const pa = { ...mk(), bias: o.biasA || null }, pb = { ...mk(), bias: o.biasB || null };
+  if (o.maxSquads) pa.maxSquads = pb.maxSquads = o.maxSquads;
   const heroA = o.heroA || HERO_IDS[Math.floor(Math.random() * HERO_IDS.length)], heroB = o.heroB || HERO_IDS[Math.floor(Math.random() * HERO_IDS.length)];
   // o.decks：两边各随机配一副卡组（不给就是全部兵种都能出）
   // CORE=0：试验“剑士不是必带”——纯随机 6 张，只要求至少两种能在地上打架的兵
@@ -72,14 +74,16 @@ function match(o = {}) {
   game.reset({ map: o.map || 'classic', heroId: heroA, heroUp: upFor(heroA), heroLevel: lvl, aiParams: pb, deck: deckA, mp: { role: 'host', map: o.map || 'classic', foe: { id: heroB, up: upFor(heroB), level: lvl, deck: deckB } } });
   const ca = new Commander(game, pa, 0), cb = new Commander(game, pb, 1);
   // lead：开局 90 秒时谁的墨水收入高（抢到了更多的墨水瓶）；用来看“先占营地的一方”最后赢了多少
-  let lead = -1;
+  let lead = -1, peakSq = 0, peakU = 0, capT = 0;
   while (game.state === 'playing' && game.time < 900) {
     game.update(DT); ca.update(DT); cb.update(DT);
+    // 兵力规模：两边各自的队数峰值、场上单位总数峰值、顶着上限的时间占比
+    if (Math.round(game.time / DT) % 30 === 0) { const a0 = game.squadUsed(0), b0 = game.squadUsed(1); peakSq = Math.max(peakSq, a0, b0); peakU = Math.max(peakU, game.units.length); if (game.atCap(0)) capT++; if (game.atCap(1)) capT++; }
     if (lead === -1 && game.time >= 90) lead = game.income[0] > game.income[1] + 0.1 ? 0 : game.income[1] > game.income[0] + 0.1 ? 1 : -2;
   }
   const b = game.world.bases, left = t => Math.max(0, b[t].shell) + Math.max(0, b[t].hp);
   const win = game.state === 'over' ? (b[0].alive ? 0 : 1) : -1;
-  return { win, time: game.time, heroA, heroB, deckA, deckB, left: [left(0), left(1)], sudden: game.suddenDeath, lead };
+  return { win, time: game.time, peakSq, peakU, capFrac: capT / Math.max(1, 2 * game.time), heroA, heroB, deckA, deckB, left: [left(0), left(1)], sudden: game.suddenDeath, lead };
 }
 
 function series(n, o) {
@@ -225,6 +229,21 @@ if (mode === 'duel') {
   }
   console.log(`两边各随机带 ${config.DECK_SIZE} 个兵种，共 ${n} 局。带了它、对面没带的一方的胜率：`);
   for (const k of UNIT_TYPES) console.log(`${UNITS[k].name.padEnd(4, '　')} ${pct(st[k][0] / Math.max(1, st[k][1]))}（${st[k][0]}/${st[k][1]}）`);
+} else if (mode === 'cap') {
+  // 部队数量上限的几种方案对比：时长、拖进加时的比例、先占瓶子的一方最后赢了多少、兵力规模
+  const n = N || 80, variants = [['不限', 0, 0], ['8 + 2/瓶', 8, 2], ['10 + 2/瓶', 10, 2], ['12 + 2/瓶', 12, 2], ['固定 12', 12, 0], ['固定 16', 16, 0]];
+  console.log(`每种方案 ${n} 局（随机卡组，四张地图轮着打）。电脑自己的上限放开到 40 队，只看这条规则的效果`);
+  console.log('方案          平均时长  进加时  领先方胜率  队数峰值  单位峰值  顶着上限的时间');
+  for (const [name, base, per] of variants) {
+    config.ECON.capBase = base; config.ECON.capPerPot = per;
+    let t = 0, sd = 0, lw = 0, lg = 0, ps = 0, pu = 0, cf = 0, puMax = 0;
+    for (let i = 0; i < n; i++) {
+      const r = match({ map: MAP_IDS[i % MAP_IDS.length], decks: true, maxSquads: 40 });
+      t += r.time; if (r.sudden) sd++; ps += r.peakSq; pu += r.peakU; cf += r.capFrac; puMax = Math.max(puMax, r.peakU);
+      if (r.lead >= 0 && r.win >= 0) { lg++; if (r.win === r.lead) lw++; }
+    }
+    console.log(`${name.padEnd(10, '　')} ${(t / n / 60).toFixed(1).padStart(5)} 分  ${pct(sd / n)}    ${pct(lw / Math.max(1, lg))}      ${(ps / n).toFixed(1).padStart(5)}    ${(pu / n).toFixed(0).padStart(4)}（最多 ${puMax}）  ${pct(cf / n)}`);
+  }
 } else if (mode === 'styles') {
   // 流派对流派：行（蓝）对列（红）的胜率 / 平均时长。看快攻、后期、龟缩有没有谁通吃
   const n = N || 30, ST = ['rush', 'late', 'turtle', 'mid'];

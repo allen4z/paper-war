@@ -436,9 +436,27 @@ export class Game {
     return false;
   }
 
+  // 部队数量上限：占了几个名额 / 一共几个名额（0 = 不限）
+  squadUsed(team) {
+    let n = 0;
+    for (const s of this.squads) {
+      const u = s.units[0];
+      if (s.team === team && u && !u.isHero && !u.T.building && u.life === undefined) n++;
+    }
+    return n;
+  }
+  squadCap(team) {
+    if (!ECON.capBase) return 0;
+    let pots = 0;
+    for (const p of this.world.pots) if (p.owner === team) pots++;
+    return ECON.capBase + ECON.capPerPot * pots;
+  }
+  atCap(team) { const c = this.squadCap(team); return c > 0 && this.squadUsed(team) >= c; }
+
   inDeck(team, type) { return !this.decks[team] || this.decks[team].includes(type); }
 
   canBuy(team, type) {
+    if (!UNITS[type].spell && !UNITS[type].building && this.atCap(team)) return false; // 部队满了：只能放法术、修建筑
     return this.state === 'playing' && this.inDeck(team, type) && this.cooldown[team][type] <= 0 && this.ink[team] >= UNITS[type].cost;
   }
 

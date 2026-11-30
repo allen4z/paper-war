@@ -365,7 +365,8 @@ export class Commander {
     if (mine.length >= d.maxSquads) return;
     const cd = g.cooldown[T], ink = g.ink[T];
     this.castSpells();
-    const options = UNIT_TYPES.filter(k => cd[k] <= 0 && g.inDeck(T, k) && !UNITS[k].spell); // 只能出自己卡组里的兵；法术另算
+    const full = g.atCap(T); // 部队满了：只能修建筑
+    const options = UNIT_TYPES.filter(k => cd[k] <= 0 && g.inDeck(T, k) && !UNITS[k].spell && (!full || UNITS[k].building)); // 只能出自己卡组里的兵；法术另算
     if (!options.length) return;
 
     // 按对手部队的构成出克制兵：对手哪种兵多，就多出克它的那种（counter 越大越针对）
