@@ -19,7 +19,8 @@ const defaults = () => ({
   rank: 0, // 军衔积分
   heroXp: 0, // 英雄累计经验（所有英雄共用）
   up: blankUp(), // 天赋：每个英雄一份
-  hero: 'knight', // 出战英雄
+  hero: 'knight', // 出战英雄（带了两位时是第一位）
+  heroes: ['knight'], // 这一局带的英雄卡：0～2 位
   played: Object.fromEntries(HERO_IDS.map(id => [id, 0])), // 每个英雄打了几局
   deck: DEFAULT_DECK.slice(), // 出战卡组
   map: 'classic', // 上次选的地图（'random' = 每局随机）
@@ -30,6 +31,7 @@ const defaults = () => ({
   music: true,
   shake: true,
   hints: true,
+  manual: false, // 手动指挥（关 = 兵放下去就自己打）
 });
 
 // 一份全新的存档（设置里「清空存档」用）
@@ -52,13 +54,16 @@ export function loadSave() {
       }
     }
     if (HERO_IDS.includes(d.hero)) s.hero = d.hero;
+    // 老存档没有 heroes：就带原来出战的那一位
+    s.heroes = Array.isArray(d.heroes) ? [...new Set(d.heroes.filter(id => HERO_IDS.includes(id)))].slice(0, 2) : [s.hero];
+    if (s.heroes.length) s.hero = s.heroes[0];
     if (MAPS[d.map] || d.map === 'random') s.map = d.map;
     if (validDeck(d.deck)) s.deck = UNIT_TYPES.filter(k => d.deck.includes(k));
     if (d.played) for (const id of HERO_IDS) if (Number.isFinite(d.played[id])) s.played[id] = d.played[id];
     if (Number.isFinite(d.games)) s.games = d.games;
     if (Number.isFinite(d.wins)) s.wins = d.wins;
     if (Number.isFinite(d.mgPlayed)) s.mgPlayed = d.mgPlayed;
-    for (const k of ['sfx', 'music', 'shake', 'hints']) if (typeof d[k] === 'boolean') s[k] = d[k];
+    for (const k of ['sfx', 'music', 'shake', 'hints', 'manual']) if (typeof d[k] === 'boolean') s[k] = d[k];
     return s;
   } catch (e) {
     return defaults();

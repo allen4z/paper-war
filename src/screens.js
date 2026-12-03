@@ -1,6 +1,6 @@
 // 整页界面（一本“作业本”）：主页 / 英雄 / 军衔 / 玩法 / 设置 / 本局结算。
 // 菜单里它一直开着；对局中打开会自动暂停；结算也是其中的一页。
-import { beats, DECK_SIZE, DECK_CORE, validDeck, deckStyle, UNIT_CATS, UNITS, UNIT_TYPES, HEROES, HERO_IDS, HERO_UP, SKILLS, TECHS, DIFFICULTY, THEMES, RANKS, BASE } from './config.js';
+import { beats, DECK_SIZE, DECK_CORE, validDeck, deckStyle, UNIT_CATS, UNITS, UNIT_TYPES, HEROES, HERO_IDS, HERO_UP, SKILLS, TECHS, DIFFICULTY, THEMES, RANKS, BASE, EVO } from './config.js';
 import { makePortrait } from './units.js';
 import { makeIcon } from './art.js';
 import { rankOf, heroLevel, heroXpFor, heroPoints, HERO_MAX_LEVEL } from './save.js';
@@ -133,7 +133,10 @@ export class Screens {
       case 'pick':
         if (this.ctx !== 'menu') break;
         click();
-        save.hero = d.hero;
+        // 最多带两位：点已经出战的 = 不带了；满了再点别的 = 换掉先选的那位。一位都不带也行
+        if (save.heroes.includes(d.hero)) save.heroes = save.heroes.filter(k => k !== d.hero);
+        else save.heroes = [...save.heroes, d.hero].slice(-2);
+        if (save.heroes.length) save.hero = save.heroes[0];
         app.saveNow();
         this.refresh();
         break;
@@ -238,8 +241,8 @@ export class Screens {
             <span class="foe-note">敌军打法：${D.name} + ${r.name}加成 · 会派英雄 · 墨水规则两边相同</span>
           </div>
           <button type="button" class="panel" data-act="page" data-page="heroes">
-            <span class="panel-h">出战英雄<em>点击更换</em></span>
-            <span class="panel-body"><img src="${this.portrait('hero_' + H.key)}" alt="${H.name}"><span><b>${H.name}</b><i>${H.role}</i><em>英雄等级 Lv.${heroLevel(save.heroXp)}${heroPoints(save) > 0 ? ` · ${heroPoints(save)} 点技能点可用` : ''}</em></span></span>
+            <span class="panel-h">英雄卡<em>点击更换</em></span>
+            <span class="panel-body">${save.heroes.length ? save.heroes.map(k => `<img src="${this.portrait('hero_' + k)}" alt="${HEROES[k].name}">`).join('') : ''}<span><b>${save.heroes.map(k => HEROES[k].name).join(' + ') || '不带英雄'}</b><i>${save.heroes.length ? `带 ${save.heroes.length} 位 · 最多 2 位` : '卡组更薄，兵转得更快'}</i><em>英雄等级 Lv.${heroLevel(save.heroXp)}${heroPoints(save) > 0 ? ` · ${heroPoints(save)} 点技能点可用` : ''}</em></span></span>
           </button>
           <button type="button" class="panel" data-act="page" data-page="rank">
             <span class="panel-h">我的军衔<em>战绩</em></span>
@@ -315,14 +318,14 @@ export class Screens {
     const app = this.app, save = app.save, lvl = heroLevel(save.heroXp), pts = heroPoints(save);
     const id = HEROES[this.heroTab] ? this.heroTab : 'knight', H = HEROES[id];
     const inGame = this.ctx === 'game';
-    const chosen = save.hero;
+    const chosen = save.hero, picked = save.heroes;
     $('pg_heroes').innerHTML = `
       <div class="roster">${HERO_IDS.map(k => {
         const h = HEROES[k];
         return `<button type="button" class="roster-card${k === id ? ' on' : ''}" data-act="hero" data-hero="${k}">
           <img src="${this.portrait('hero_' + k)}" alt="${h.name}">
           <b>${h.name}</b><span>${h.role}</span>
-          ${k === chosen ? '<i class="tag">出战中</i>' : ''}${save.played[k] ? `<em>出战 ${save.played[k]} 局</em>` : '<em>还没出过场</em>'}
+          ${picked.includes(k) ? '<i class="tag">出战中</i>' : ''}${save.played[k] ? `<em>出战 ${save.played[k]} 局</em>` : '<em>还没出过场</em>'}
         </button>`;
       }).join('')}</div>
       <div class="hero-detail">
@@ -342,8 +345,8 @@ export class Screens {
             <span class="wide">${lvl >= HERO_MAX_LEVEL ? '已满级' : `经验 ${save.heroXp} / ${heroXpFor(lvl + 1)}`} · 所有英雄共用这一份等级</span>
           </div>
           ${inGame
-            ? `<p class="hd-note">对局进行中，本局出战的是「${HEROES[chosen].name}」。换英雄要回到主页。</p>`
-            : `<button type="button" class="big-btn pick${chosen === id ? ' isOn' : ''}" data-act="pick" data-hero="${id}" ${chosen === id ? 'disabled' : ''}>${chosen === id ? '出战中' : '设为出战英雄'}</button>`}
+            ? `<p class="hd-note">对局进行中，本局带的英雄是「${picked.map(k => HEROES[k].name).join('、') || '无'}」。换英雄要回到主页。</p>`
+            : `<button type="button" class="big-btn pick${picked.includes(id) ? ' isOn' : ''}" data-act="pick" data-hero="${id}">${picked.includes(id) ? '出战中 · 点一下不带' : `带上这位英雄（已带 ${picked.length} / 2）`}</button>`}
         </div>
         <div class="hd-right">
           <h3>技能</h3>
@@ -419,17 +422,22 @@ export class Screens {
         <div><h4>墨水</h4><p>唯一的资源，随时间增加。地图上有几个墨水瓶（看地图，2～5 个），让部队站进虚线圈 4 秒即可占领，每个 +1.6/秒（正中间戴金盖子的大瓶子 +2.6/秒；<b>瓶子越多，后面的给得越少</b>：第二个只算 80%、第三个 60%……），还能在瓶子旁直接出兵。部队数量没有上限。</p></div>
         <div><h4>出战卡组</h4><p>一局只能带 6 张卡（近战、远程、空军、攻城、建筑、法术都算）：剑士必带，其余 14 张里挑 5 张，在主页上选。对手带了什么，开局会亮在右上角——<b>绿框</b>是你带了能克它的兵，<b>红框</b>是你的卡组里没有克它的。看对手带什么再决定多出哪种兵。</p></div>
         <div><h4>出兵</h4><p><b>可以按住卡片直接拖到战场上松手。</b>点兵种卡片（或按 1～4、6～8），再在蓝色虚线圈里点一下。按住 Shift 可以连续部署。</p></div>
-        <div><h4>自动指挥</h4><p>对局下方「部队」一栏有四个按钮：<b>占城</b>（部队自己分头去占墨水瓶，占完守在最前面的瓶子旁）、<b>进攻</b>（全军直奔敌方城堡）、<b>回防</b>（全军回城堡门口）、<b>手动</b>（全靠自己选、自己点）。还有<b>集结</b>：什么兵都不选，直接点一下地图，全军就去那里（点敌方城堡 = 进攻，点自己的城堡 = 回防）。新出的兵会自动按当前方针行动——你只管出什么兵、出在哪。手机上默认是「占城」，电脑上默认「手动」。亲手给某支部队下了命令，它就归你管，再点一次方针按钮全军重新听指挥。</p></div>
+        <div><h4>兵放下去就自己打</h4><p>默认不用指挥。<b>放在城堡左 / 中 / 右，这一队就走左 / 中 / 右路</b>；放在自己的墨水瓶旁边，就走那个瓶子所在的路；<b>放在城堡后面是防守</b>，守在原地不走。兵沿路去占还没到手的墨水瓶，这一路的瓶子都到手了就守在最前面的瓶子旁边。<b>屏幕顶上有一个冲锋号的倒计时，每 45 秒响一次：一响，所有守着瓶子的兵一起冲向敌方城堡</b>，冲出去的打到底；之后再放的兵等下一次号。对手的冲锋号和你是同一时刻响的。瓶子被抢了它们会自己回头去夺，地图上出现墨水快递，最近的一队会顺路去捡。想自己圈选、下令、潜行，到「设置」里打开「手动指挥」。</p></div>
+        <div><h4>手牌</h4><p>卡组里的 6 张兵种卡加上你带的英雄卡（0～2 张）洗成一摞，<b>手里一次只有 4 张，出一张补一张</b>，右边能看到下一张是什么。对手也一样。<b>金卡</b>：补上来的兵种卡有 12% 的概率镶金边，打出来直接是二星（拿去合成就多升一星）。<b>转运</b>：花 20 墨水把手牌全部换掉重抽。</p></div>
+        <div><h4>英雄卡</h4><p>在「英雄」页挑最多两位带进卡组，一位都不带也行（卡组更薄，兵转得更快）。英雄抽到才能出，第一次出场花墨水，之后免费。<b>场上同时只有一位英雄</b>：这位倒下了，另一位的牌马上就能抽到；倒下的那位要等复活时间到了才会再被抽到。英雄的技能自己放。</p></div>
+        <div><h4>守方优势</h4><p>离自己城堡 10 格以内作战的部队，伤害 +20%。领先的一方推过来要付出代价，落后的一方守得住，再靠偷瓶子翻回来。</p></div>
+        <div><h4>合成进化</h4><p><b>把卡拖到场上同兵种的队伍身上</b>（在哪都行，不用在蓝圈里），不新出一队，而是让那一队<b>升一星</b>：全队回满血、个头变大，生命和攻击大涨，还会<b>进化出新本事</b>，三星更强。有小概率「好运」一次连升两星。${Object.keys(EVO).map(k => `<b>${UNITS[k].name} → ${EVO[k].name}</b>：${EVO[k].desc}`).join('；')}。</p></div>
+        <div><h4>手动指挥 · 自动指挥</h4><p>对局下方「部队」一栏有四个按钮：<b>占城</b>（部队自己分头去占墨水瓶，占完守在最前面的瓶子旁）、<b>进攻</b>（全军直奔敌方城堡）、<b>回防</b>（全军回城堡门口）、<b>手动</b>（全靠自己选、自己点）。还有<b>集结</b>：什么兵都不选，直接点一下地图，全军就去那里（点敌方城堡 = 进攻，点自己的城堡 = 回防）。新出的兵会自动按当前方针行动——你只管出什么兵、出在哪。手机上默认是「占城」，电脑上默认「手动」。亲手给某支部队下了命令，它就归你管，再点一次方针按钮全军重新听指挥。</p></div>
         <div><h4>翻盘：偷瓶子</h4><p>墨水瓶被占着的时候会慢慢攒下一笔墨水（每秒 0.6，最多 70）。<b>把对手的瓶子抢过来，这笔墨水就归你</b>——对手占得越久越值得偷。落后的时候别硬碰硬：派一队骑兵或开着潜行（T）的小队绕到对手后方的瓶子，抢一个就能回一大口血，对手的收入也跟着掉。</p></div>
-        <div><h4>指挥</h4><p>左键点选，右键点地面移动、点敌人集火；空地上拖动框选。<b>右键点没有敌人的空地 = 撤</b>：部队放下手里的目标直接走，到地方之前不接战也不还手；点在敌人身边（或直接点敌人）则是走过去打。隔着墙或河够不着的敌人，近战兵不会去追；被对面隔墙打了会整队绕路过去。部队只在身边不远处接战，站定的弓手和坦克只在射程内开火。</p></div>
-        <div><h4>点到边框外或障碍上</h4><p>目标会被挪到最近的可行走位置，落点标记画在部队真正会去的地方。</p></div>
+        <div><h4>手动指挥 · 指挥</h4><p>左键点选，右键点地面移动、点敌人集火；空地上拖动框选。<b>右键点没有敌人的空地 = 撤</b>：部队放下手里的目标直接走，到地方之前不接战也不还手；点在敌人身边（或直接点敌人）则是走过去打。隔着墙或河够不着的敌人，近战兵不会去追；被对面隔墙打了会整队绕路过去。部队只在身边不远处接战，站定的弓手和坦克只在射程内开火。</p></div>
+        <div><h4>手动指挥 · 点到边框外或障碍上</h4><p>目标会被挪到最近的可行走位置，落点标记画在部队真正会去的地方。</p></div>
         <div><h4>英雄</h4><p>按 5 在城堡召唤出战英雄，选中后按 Q / E / R 放技能。英雄在附近时，敌军的阵亡都会变成他的经验。箭塔优先射英雄，英雄拆城堡很慢——带够部队再去。</p></div>
         <div><h4>布防与外壳</h4><p>城堡分两层：<b>外壳</b>（城墙、角楼、箭塔）和<b>本体</b>，总血量不变。攻打城堡先打破外壳，本体才会掉血；外壳一破，城墙和箭塔一起塌。</p></div>
         <div><h4>地图</h4><p>主页上可以选地图（或者每局随机）：<b>三瓶对峙</b>最均衡；<b>墨水河</b>只有三座桥能过，两边各有两个家门口的瓶子；<b>大平原</b>五个瓶子、没什么遮挡；<b>之字长廊</b>被两道橡皮墙折成之字。城堡的箭塔够不着任何一个墨水瓶的营地，营地里的坦克和弓手也够不着城堡。</p></div>
         <div><h4>地形</h4><p>每张地图都关于中心对称，两边拿到的完全一样。<b>纸山可以爬</b>：走上去速度变慢（×0.55），远程单位站在山上<b>射程 +15%</b>；从山脚切过去近就直接爬，横穿整座山会绕路。<b>墨渍</b>踩上去走得慢一点（×0.7）。树、纸团、<b>橡皮墙</b>和<b>墨水河</b>挡路（箭和炮弹能飞过去）。</p></div>
-        <div><h4>潜行与偷袭</h4><p>选中部队按 <b>T</b>（或技能栏的「潜行」按钮，没选部队就是全军）进入潜行：移动变慢，人变成深色的影子、脚下有一圈灰环。<b>敌人要贴到很近才发现得了，箭塔也看不见</b>，潜行的部队路过敌人不会自己接战——只有你右键指定目标，或者敌人贴脸，才动手。<b>对手潜行的部队你也看不见</b>，贴近了才显形。从隐匿中打出的<b>第一击伤害翻倍</b>（偷袭），出手或挨打后暴露 6 秒，脱离战斗后自动重新隐匿，可以打了就跑。英雄也能潜行，但一放技能就暴露。</p></div>
+        <div><h4>手动指挥 · 潜行与偷袭</h4><p>选中部队按 <b>T</b>（或技能栏的「潜行」按钮，没选部队就是全军）进入潜行：移动变慢，人变成深色的影子、脚下有一圈灰环。<b>敌人要贴到很近才发现得了，箭塔也看不见</b>，潜行的部队路过敌人不会自己接战——只有你右键指定目标，或者敌人贴脸，才动手。<b>对手潜行的部队你也看不见</b>，贴近了才显形。从隐匿中打出的<b>第一击伤害翻倍</b>（偷袭），出手或挨打后暴露 6 秒，脱离战斗后自动重新隐匿，可以打了就跑。英雄也能潜行，但一放技能就暴露。</p></div>
         <div><h4>联机对战</h4><p>主页点「联机」：创建房间会得到一个 <b>4 位验证码</b>，朋友用同一个服务器打开游戏、输入验证码加入，房主点「开始对战」。两边各用自己的出战英雄、天赋和等级，你看到的自己永远是蓝军。联机对局不计军衔和英雄经验，不能暂停，没有课间小游戏。</p></div>
-        <div><h4>城里布防</h4><p>右键自己的城堡，部队会从正面的门洞走进院子。<b>外壳没破时，城里的部队打不到</b>，远程兵可以往外射；外壳一破驻军就暴露了。箭塔每局随机架在一座角楼上（平顶带炮的那座，别的角楼是尖顶），射程从它自己的位置算，离它远的那一侧更好攻——敌军也会优先从那一侧压过来。</p></div>
+        <div><h4>手动指挥 · 城里布防</h4><p>右键自己的城堡，部队会从正面的门洞走进院子。<b>外壳没破时，城里的部队打不到</b>，远程兵可以往外射；外壳一破驻军就暴露了。箭塔每局随机架在一座角楼上（平顶带炮的那座，别的角楼是尖顶），射程从它自己的位置算，离它远的那一侧更好攻——敌军也会优先从那一侧压过来。</p></div>
         <div><h4>下半场</h4><p>从 4:00 开始，<b>双方墨水收入各 +4/秒</b>（计时变成金色），一直持续到对局结束——对只有一两个瓶子的一方差不多是翻倍。<b>快攻</b>卡组（斥候、爆竹兵、骑兵这些便宜卡）要在这之前打出优势；<b>后期</b>卡组（巨人、坦克、墨水气球）前面守住，熬到这里才出得动大件；<b>龟缩</b>卡组靠图钉塔、折纸屋和盾兵先守稳。主页的卡组下面会写你这副是哪一流，对手是哪一流开局也会亮出来。</p></div>
         <div><h4>加时赛</h4><p>对局超过 7 分钟后墨水开始干涸，双方城堡持续失去生命（计时变红）。拖得越久，敌军进攻也越勤。两边城堡同一刻见底时，总血量多的赢，一样多就看谁消灭的敌人多。</p></div>
       </div>`;
@@ -481,6 +489,8 @@ export class Screens {
       ${row('music', '音乐', '背景音乐（对局中按 N）')}
       ${row('shake', '画面震动', '英雄技能、城堡倒塌时镜头会晃一下')}
       ${row('hints', '新手便签', '对局左上角的玩法提示')}
+      <h3>操作</h3>
+      ${row('manual', '手动指挥', '关（默认）：兵放下去就自己沿路打，不用管。开：自己圈选、点地图下令，还能潜行（下一局生效）')}
       <h3>存档</h3>
       <p class="note-line">军衔、英雄经验、天赋和设置都保存在这台电脑的浏览器里（localStorage），换浏览器或清缓存会丢失。</p>
       <button type="button" class="big-btn danger${this.wipeArmed ? ' armed' : ''}" data-act="wipe">${this.wipeArmed ? '再点一次，确认清空全部进度' : '清空存档，从头开始'}</button>`;

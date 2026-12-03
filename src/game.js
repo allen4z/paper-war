@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import {
   UNITS, UNIT_TYPES, TEAM, ECON, BASE, dmgMult, DMG_VS_BASE, WORLD, TEAM_INFO,
-  HEROES, HERO_BATTLE_XP, HERO_GROW, beats, validDeck, DEFAULT_DECK, PAPER_LIFE, TECHS, SKILLS, DIFFICULTY, SNEAK, aiParamsForRank,
+  HEROES, HERO_BATTLE_XP, HERO_GROW, beats, validDeck, DEFAULT_DECK, PAPER_LIFE, TECHS, SKILLS, DIFFICULTY, SNEAK, aiParamsForRank, STAR, STAR_MAX, EVO, evoStats, LUCK, heroCard, cardHero,
 } from './config.js';
 import { crumpleGeometry } from './art.js';
 import { BattleEvents } from './events.js';
@@ -10,12 +10,12 @@ import { BattleEvents } from './events.js';
 let nextId = 1;
 const clamp = THREE.MathUtils.clamp;
 // 一支阵营的英雄资料：蓝方 = 本地玩家；红方平时是 AI，联机时是对面那个真人
-const newSide = () => ({ heroId: 'knight', def: HEROES.knight, up: {}, level: 1, battle: { xp: 0, level: 1 }, hero: null, spawned: false, deadT: 0, skills: {} });
+const newSide = () => ({ heroId: 'knight', def: HEROES.knight, up: {}, level: 1, battle: { xp: 0, level: 1 }, hero: null, spawned: false, deadT: 0, skills: {}, memo: {} });
 
 /* ---------- 联机用的序列化小工具 ---------- */
 const MP_HEROES = Object.keys(HEROES);
 // 加入者改成“发给房主”的那些方法（联机结束后要删掉，恢复成类上的原方法）
-const MP_GUEST_OVERRIDES = ['hit', 'damageBase', 'orderMove', 'orderAttack', 'orderGarrison', 'toggleSneak', 'spawnSquad', 'spawnHero', 'buyTech', 'castHero'];
+const MP_GUEST_OVERRIDES = ['hit', 'damageBase', 'orderMove', 'orderAttack', 'orderGarrison', 'toggleSneak', 'spawnSquad', 'spawnHero', 'buyTech', 'castHero', 'reroll', 'fillHand', 'nextCard', 'canSummonHero'];
 const MP_SKILLS = Object.keys(SKILLS);
 const MP_NOOP = new Proxy({}, { get: () => () => {} });
 const MP_MISSING = Symbol('missing');
@@ -252,6 +252,7 @@ export class Squad {
     this.aiTarget = null;
     this.queueTarget = null;
     this.march = false; // 玩家下了“走开”的命令：到地方之前不接战、不还手（见 orderMove）
+    this.star = 1; // 星级：同兵种的卡合成上来就升星、进化（见 config 的 EVO）
     this.sneak = false; // 潜行开关（玩家按 T / 敌军偷袭时打开）
     this.exposeT = 0; // 暴露倒计时：出手或挨打后这段时间里谁都能打它；归零后重新隐匿
     this.ambushUntil = -1; // 偷袭窗口的截止时刻：第一击之后的 0.45 秒内，同队跟上的几击也算偷袭
@@ -342,11 +343,21 @@ export class Game {
     this.heroLevel = opts.heroLevel || 1; // 局外英雄等级，所有英雄共用
     this._fc = null; // 流场缓存：上一局算过的路可能穿过已经“塌掉”的城墙
     this.heroId = HEROES[opts.heroId] ? opts.heroId : 'knight';
+    // 这一局带的英雄（0～2 位）和各自的天赋。不给就是老规矩：只有 heroId 那一位，随时能召唤（数值模拟、联机）
+    // 两边各一份：[蓝方, 红方]。红方只有联机时（对面是真人）才带英雄卡，打电脑时电脑的英雄还是指挥官自己召
+    const heroList = l => (Array.isArray(l) ? l.filter(id => HEROES[id]).slice(0, LUCK.heroes) : null);
+    const ff = this.mp && this.mp.foe ? this.mp.foe : {};
+    this.heroDecks = [heroList(opts.heroes), heroList(ff.heroes)];
+    this.heroUpsBy = [opts.heroUps || {}, ff.ups || {}];
+    this.heroDeck = this.heroDecks[0];
+    if (this.heroDeck && this.heroDeck.length) { this.heroId = this.heroDeck[0]; this.heroUp = this.heroUpsBy[0][this.heroId] || {}; }
+    this.side[0].memo = {}; this.side[1].memo = {};
     // 红方的英雄：平时由指挥官挑选，等级跟着玩家走、没有天赋；联机时是对面那个真人，用自己的英雄、天赋和等级
     if (this.mp) {
       const f = this.mp.foe || {};
       this.aiHeroId = HEROES[f.id] ? f.id : 'knight';
       this.side[1].up = f.up || {};
+      if (this.heroDecks[1] && this.heroDecks[1].length) { this.aiHeroId = this.heroDecks[1][0]; this.side[1].up = this.heroUpsBy[1][this.aiHeroId] || {}; }
       this.side[1].level = f.level || 1;
     } else {
       this.aiHeroId = HEROES[opts.aiHeroId] ? opts.aiHeroId : 'knight';
@@ -363,6 +374,74 @@ export class Game {
     this.lastBaseHitT = [-99, -99];
     this.suddenDeath = false;
     this.rush = false;
+    // 手牌：带了卡组才有（数值模拟里不带卡组就是随便出）。玩家的英雄卡也洗在里面
+    this.hands = [0, 1].map(t => {
+      if (!this.decks[t]) return null;
+      const queue = this.decks[t].slice().concat(this.heroDecks[t] ? this.heroDecks[t].map(heroCard) : []).sort(() => Math.random() - 0.5);
+      return { hand: [], queue, gold: new Set() };
+    });
+    for (const t of [0, 1]) this.fillHand(t);
+  }
+
+  /* ---------- 手牌 ---------- */
+  // 这张卡现在能不能抽上来：英雄卡要等场上没有英雄、这位不在复活、手里也没有别的英雄卡
+  drawable(team, card) {
+    const id = cardHero(card);
+    if (!id) return true;
+    const S = this.side[team], H = this.hands[team];
+    if ((S.hero && S.hero.alive) || H.hand.some(cardHero)) return false;
+    const m = id === S.heroId ? S : S.memo[id];
+    return !m || !m.spawned || m.deadT <= 0;
+  }
+  fillHand(team) {
+    const H = this.hands[team];
+    if (!H) return;
+    while (H.hand.length < LUCK.hand) {
+      const i = H.queue.findIndex(c => this.drawable(team, c));
+      if (i < 0) break;
+      const card = H.queue.splice(i, 1)[0];
+      H.hand.push(card);
+      // 金卡：打出来直接二星。法术、英雄没有
+      if (!cardHero(card) && !UNITS[card].spell && Math.random() < LUCK.gold) H.gold.add(card);
+    }
+  }
+  inHand(team, card) { const H = this.hands && this.hands[team]; return !H || H.hand.includes(card); }
+  nextCard(team) { const H = this.hands[team]; return H ? H.queue.find(c => this.drawable(team, c)) || null : null; }
+  // 打出一张卡：回到牌堆最底下，再补一张。返回它是不是金卡
+  played(team, card) {
+    const H = this.hands && this.hands[team];
+    if (!H) return false;
+    const i = H.hand.indexOf(card);
+    if (i < 0) return false;
+    H.hand.splice(i, 1);
+    H.queue.push(card);
+    const gold = H.gold.delete(card);
+    this.fillHand(team);
+    return gold;
+  }
+  // 转运：花墨水把手牌全部换掉重抽
+  reroll(team) {
+    const H = this.hands && this.hands[team];
+    if (!H || this.state !== 'playing' || this.ink[team] < LUCK.reroll) return false;
+    this.ink[team] -= LUCK.reroll;
+    this.stats[team].spent += LUCK.reroll;
+    H.queue.push(...H.hand);
+    H.hand.length = 0;
+    H.gold.clear();
+    H.queue.sort(() => Math.random() - 0.5);
+    this.fillHand(team);
+    return true;
+  }
+
+  // 换一位英雄上场（一局带了两位的时候）：各自的「召唤过没有 / 还要复活多久」分开记
+  useHero(team, id) {
+    const S = this.side[team];
+    if (!id || id === S.heroId || !HEROES[id]) return;
+    S.memo[S.heroId] = { spawned: S.spawned, deadT: S.deadT };
+    const m = S.memo[id] || { spawned: false, deadT: 0 };
+    S.heroId = id; S.def = HEROES[id]; S.spawned = m.spawned; S.deadT = m.deadT;
+    if (this.heroDecks[team]) S.up = this.heroUpsBy[team][id] || {};
+    this.emit('heroSwap');
   }
 
   /* ---------- 数值 ---------- */
@@ -395,6 +474,9 @@ export class Game {
     let d = T.dmg * this.techAtk(u.team);
     if (u.isHero) d *= this.humanHero(u.team) ? (1 + 0.1 * (this.side[u.team].up.atk || 0)) * this.heroMult(u.team) : (1 + HERO_GROW.foeDmg * (this.side[u.team].level || 0)) * (1 + HERO_GROW.battle * (this.side[u.team].battle.level - 1));
     else if (T.projectile === 'arrow' && u.team === TEAM.PLAYER && this.buffRanged > 0) d *= 1.3;
+    // 守方优势：在自己城堡附近作战伤害更高
+    const hb = this.world.bases[u.team];
+    if (hb.alive && Math.hypot(u.x - hb.x, u.z - hb.z) < ECON.homeR) d *= ECON.homeBonus;
     return d;
   }
 
@@ -431,6 +513,7 @@ export class Game {
   canDeploy(team, x, z, type = null) {
     if (this.state !== 'playing' || !this.inField(x, z)) return false;
     if (type && UNITS[type] && UNITS[type].spell) return true;
+    if (type && this.mergeTarget(team, type, x, z)) return true; // 合成：拖到同兵种的队伍身上，在哪都行
     if (this.nav.blockedAt(x, z, team)) return false;
     for (const zn of this.deployZones(team)) if (Math.hypot(x - zn.x, z - zn.z) <= zn.r) return true;
     return false;
@@ -457,7 +540,7 @@ export class Game {
 
   canBuy(team, type) {
     if (!UNITS[type].spell && !UNITS[type].building && this.atCap(team)) return false; // 部队满了：只能放法术、修建筑
-    return this.state === 'playing' && this.inDeck(team, type) && this.cooldown[team][type] <= 0 && this.ink[team] >= UNITS[type].cost;
+    return this.state === 'playing' && this.inDeck(team, type) && this.inHand(team, type) && this.cooldown[team][type] <= 0 && this.ink[team] >= UNITS[type].cost;
   }
 
   /* ---------- 科技 ---------- */
@@ -648,6 +731,7 @@ export class Game {
 
   /* ---------- 选择 ---------- */
   select(list, add = false) {
+    if (this.noSelect) { if (this.selected.size) { this.selected.clear(); this.emit('select'); } return; } // 分路自动打：不用选兵
     if (!add) this.selected.clear();
     for (const s of list) if (s.team === TEAM.PLAYER && s.units.length) this.selected.add(s);
     this.emit('select');
@@ -824,6 +908,7 @@ export class Game {
     this.ink[team] -= T.cost;
     this.stats[team].spent += T.cost;
     this.cooldown[team][type] = T.cooldown;
+    this.played(team, type);
     const foes = this.units.filter(o => o.alive && o.team !== team && this.inRadius(o, x, z, T.r) && !this.garrisoned(o));
     if (type === 'eraser') {
       this.fx.eraser(x - T.r, z, x + T.r, z, T.r * 1.7, 0.45);
@@ -844,9 +929,53 @@ export class Game {
     return true;
   }
 
+  // 合成：(x, z) 旁边有没有一队同兵种、还没满星的自己人（纸兵那种限时的不算）
+  mergeTarget(team, type, x, z) {
+    if (!EVO[type]) return null;
+    let best = null, bd = 2.2;
+    for (const u of this.units) {
+      if (!u.alive || u.team !== team || u.type !== type || u.squad.star >= STAR_MAX || (u.life !== undefined && !u.T.building)) continue;
+      const d = Math.hypot(u.x - x, u.z - z);
+      if (d < bd) { bd = d; best = u.squad; }
+    }
+    return best;
+  }
+
+  // 升星进化：全队回满、换上进化后的数值表。好运时一次连升两星
+  evolve(s, luck = true) {
+    const lucky = luck && s.star + 2 <= STAR_MAX && Math.random() < STAR.lucky;
+    s.star = Math.min(STAR_MAX, s.star + (lucky ? 2 : 1));
+    const T = evoStats(s.type, s.star);
+    for (const u of s.units) {
+      u.T = T;
+      u.acquire = T.acquire;
+      u.maxHp = this.maxHpFor(u.team, u.type) * STAR.hp[s.star - 1];
+      u.hp = u.maxHp;
+      u.vis.big = STAR.size[s.star - 1];
+      u.vis.starN = s.star;
+      u.vis.spawnT = 0; // 重新“画”一遍：弹一下变大
+      this.fx.ring(u.x, u.z, 1.2 + 0.5 * s.star, '#f6c445', 0.6);
+      this.fx.burst(u.x, 0.8, u.z, { count: 10, colors: ['#f6c445', '#fff3b0', '#ffffff'], speed: 3.5, up: 5, size: 0.14, life: 1.1, spread: 0.4 });
+    }
+    const c = s.centroid();
+    this.fx.label((lucky ? '好运！连升两星 ' : '') + '★'.repeat(s.star) + ' ' + EVO[s.type].name, c.x, 2.8, c.z, '#b8860b');
+    this.sound.play('levelup', 0.8);
+    return lucky;
+  }
+
   spawnSquad(team, type, x, z) {
     const T = UNITS[type];
     if (T.spell) { this.castSpell(team, type, x, z); return null; }
+    const mt = this.state === 'playing' ? this.mergeTarget(team, type, x, z) : null;
+    if (mt) {
+      this.ink[team] -= T.cost;
+      this.stats[team].spent += T.cost;
+      this.cooldown[team][type] = T.cooldown;
+      this.evolve(mt);
+      if (this.played(team, type) && mt.star < STAR_MAX) this.evolve(mt, false); // 金卡拿去合成：多升一星
+      this.emit('select');
+      return mt;
+    }
     const p = this.nav.nearestFree(x, z, 12, undefined, undefined, team);
     if (!p || this.state !== 'playing') return null;
     const s = new Squad(team, type);
@@ -870,6 +999,7 @@ export class Game {
     this.ink[team] -= T.cost;
     this.stats[team].spent += T.cost;
     this.cooldown[team][type] = T.cooldown;
+    if (this.played(team, type) && EVO[type]) this.evolve(s, false); // 金卡：一出来就是二星
     // 地上走的攻城兵（巨人）：画出来就自己朝敌方城堡走（沿寻路的路线，不会卡在墙和河前面）
     if (T.siege && !T.fly && this.world.bases[1 - team].alive) this.orderAttack([s], this.world.bases[1 - team]);
     this.fx.spawnInk(p.x, p.z, team);
@@ -878,17 +1008,22 @@ export class Game {
     return s;
   }
 
-  canSummonHero(team = TEAM.PLAYER) {
+  canSummonHero(team = TEAM.PLAYER, id = null) {
     if (this.state !== 'playing') return false;
     const S = this.side[team];
+    // 带了英雄卡的一方：手里有这位英雄的卡才能召唤
+    if (this.heroDecks[team] && !this.inHand(team, heroCard(id || S.heroId))) return false;
+    if (id) this.useHero(team, id);
     // 第一次召唤要花墨水；阵亡后等复活计时结束即可免费再召唤
     return !S.spawned ? this.ink[team] >= S.def.cost : !S.hero && S.deadT <= 0;
   }
 
   // 玩家出场的是「出战英雄」，敌方出场的是指挥官选好的那一位
-  spawnHero(team, x, z) {
+  spawnHero(team, x, z, id = null) {
     const p = this.nav.nearestFree(x, z, 10, undefined, undefined, team);
     if (!p || this.state !== 'playing') return null;
+    if (this.heroDecks[team] && !this.inHand(team, heroCard(id || this.side[team].heroId))) return null;
+    if (id) this.useHero(team, id);
     // 规则两边一样：第一次召唤花墨水，阵亡后等复活计时结束免费再召唤
     const S = this.side[team], H = S.def;
     if (S.hero && S.hero.alive) return null;
@@ -909,6 +1044,13 @@ export class Game {
     u.vis.spawn(0);
     S.hero = u;
     S.spawned = true;
+    // 英雄卡打出去了；手里要是还捏着另一位英雄的卡，塞回牌堆换一张（场上同时只有一位）
+    const HD = this.hands && this.hands[team];
+    if (HD) {
+      this.played(team, heroCard(S.heroId));
+      for (const c of HD.hand.filter(cardHero)) { HD.hand.splice(HD.hand.indexOf(c), 1); HD.queue.unshift(c); }
+      this.fillHand(team);
+    }
     this.fx.spawnInk(p.x, p.z, team);
     this.fx.ring(p.x, p.z, 2.2, TEAM_INFO[team].main);
     this.sound.play('levelup');
@@ -944,6 +1086,7 @@ export class Game {
     }
     // 英雄复活倒计时（两边规则一样：第一次要花墨水，之后免费）
     for (const S of this.side) {
+      for (const k in S.memo) if (S.memo[k].deadT > 0) S.memo[k].deadT = Math.max(0, S.memo[k].deadT - dt);
       if (!S.spawned || S.hero || S.deadT <= 0) continue;
       S.deadT = Math.max(0, S.deadT - dt);
       if (S.deadT <= 0) this.heroEvent(S === this.side[0] ? TEAM.PLAYER : TEAM.ENEMY, 'heroReady');
@@ -1167,7 +1310,7 @@ export class Game {
 
     // 目标是否还有效：死了、跑远了、或者跑出“开始追击时”的范围就放弃
     let tg = u.target;
-    if (tg && (!this.isAlive(tg) || (!(T.siege && T.fly && tg.isBase) && (this.edgeDist(u, tg) > T.acquire * 1.6 + 2 || Math.hypot(tg.x - u.engX, tg.z - u.engZ) > u.leashR)))) tg = u.target = null;
+    if (tg && (!this.isAlive(tg) || (!(this.freeBalloon(u) && tg.isBase) && (this.edgeDist(u, tg) > T.acquire * 1.6 + 2 || Math.hypot(tg.x - u.engX, tg.z - u.engZ) > u.leashR)))) tg = u.target = null;
 
     const focus = this.squadFocus(u);
     if (s.march && tg) tg = u.target = null;
@@ -1180,7 +1323,7 @@ export class Game {
         // 正在打敌兵、而集火目标是建筑时，先把身边的守军解决掉，不改成去拆建筑
         if (!(focus.isBase && !tg.isBase)) tg = u.target = focus;
       }
-      else if (tg && tg.isBase && !focus) {
+      else if (tg && tg.isBase && (!focus || focus.isBase)) { // 打城堡时身边来了敌兵：先打兵，城堡最后打
         const alt = this.findTarget(u);
         if (alt && !alt.isBase) tg = u.target = alt;
       }
@@ -1393,11 +1536,14 @@ export class Game {
     const fb = this.world.bases[1 - u.team];
     if (fb.alive && !(hide && focus !== fb)) {
       const d = this.edgeDist(u, fb);
-      const lim = T.siege && T.fly ? 99 : focus === fb ? T.acquire * 2.2 : hold ? rng * 0.95 : T.acquire * 0.7;
-      if (T.dmg && d <= lim && (focus === fb || (T.siege && T.fly) || d + 6 < bestScore) && !(T.siege && best)) best = fb;
+      const lim = this.freeBalloon(u) ? 99 : focus === fb ? T.acquire * 2.2 : hold ? rng * 0.95 : T.acquire * 0.7;
+      if (T.dmg && d <= lim && (focus === fb ? !best || T.siege : this.freeBalloon(u) || d + 6 < bestScore) && !(T.siege && best)) best = fb; // 下令攻城也一样：够得着的敌兵先打
     }
     return best;
   }
+
+  // 气球（天上飞的攻城兵）自己认准城堡、满地图飘过去；分路自动打时（squad.auto）听指挥，和别的兵一起等冲锋号
+  freeBalloon(u) { return !!(u.T.siege && u.T.fly && !u.squad.auto); }
 
   updateDash(u, dt) {
     const D = u.dash;
@@ -1465,17 +1611,31 @@ export class Game {
     }
   }
 
+  // 这一轮射谁：平时就是目标一个；进化出「连发」（multi）的，再挑射程里最近的几个别的敌人
+  volley(u, tg) {
+    const n = (u.T.multi || 1) - 1;
+    if (n <= 0) return [tg];
+    const rng = this.rangeOf(u), more = [];
+    for (const o of this.units) {
+      if (o === tg || !o.alive || o.team === u.team || this.garrisoned(o) || this.sneaking(o)) continue;
+      const d = this.edgeDist(u, o);
+      if (d <= rng) more.push([d, o]);
+    }
+    return [tg, ...more.sort((a, b) => a[0] - b[0]).slice(0, n).map(m => m[1])];
+  }
+
   resolveAttack(u) {
     const T = u.T;
     const tg = u.target;
     const dmg = this.dmgOf(u);
-    if (T.projectile === 'arrow' || T.projectile === 'plane') { if (this.isAlive(tg)) this.fireArrow(u, tg, dmg, u.isHero ? 'hero' : 'archer', T.projectile); return; }
+    if (T.projectile === 'arrow' || T.projectile === 'plane') { if (this.isAlive(tg)) for (const o of this.volley(u, tg)) this.fireArrow(u, o, o === tg ? dmg : dmg * 0.5, u.isHero ? 'hero' : 'archer', T.projectile); return; }
     if (T.projectile === 'shell') { if (this.isAlive(tg)) this.fireShell(u, tg, dmg); return; }
-    if (T.projectile === 'blob') { if (this.isAlive(tg)) this.fireBolt(u, tg, dmg); return; }
+    if (T.projectile === 'blob') { if (this.isAlive(tg)) for (const o of this.volley(u, tg)) this.fireBolt(u, o, o === tg ? dmg : dmg * 0.5); return; }
     // 近战
     if (!this.isAlive(tg) || this.edgeDist(u, tg) > T.range + 0.7) return;
     let d = dmg;
     if (T.charge && u.charged) { d *= T.charge; this.fx.ring(u.x, u.z, 1.3, '#ffffff', 0.35); this.fx.label('冲锋！', u.x, 2.2, u.z, '#b8860b'); }
+    const charged = !!(T.charge && u.charged);
     u.charged = false;
     u.runDist = 0;
     if (u.isHero) {
@@ -1513,6 +1673,17 @@ export class Game {
     }
     this.sound.play('sword', 0.8);
     this.fx.hitSpark(tg.x, tg.z);
+    // 进化出来的本事：暴击（王牌机）、冲锋撞晕（重骑兵）、横扫（双刀客、震地巨人）
+    if (T.crit && ++u.hitN % T.crit === 0) { d *= T.critMul; this.fx.label('暴击！', tg.x, 2.6, tg.z, '#6a3fc0'); }
+    if (T.chargeStun && charged && !tg.isBase) tg.stun = Math.max(tg.stun, tg.isHero ? T.chargeStun * 0.5 : T.chargeStun);
+    if (T.sweep) {
+      this.fx.ring(tg.x, tg.z, T.sweep, '#f6c445', 0.3);
+      for (const o of this.units) {
+        if (o === tg || !o.alive || o.team === u.team || (o.T.fly && !T.fly) || this.garrisoned(o) || Math.hypot(o.x - tg.x, o.z - tg.z) - o.radius > T.sweep) continue;
+        this.hit(u, o, d * 0.2);
+        if (T.sweepStun && o.alive && !o.T.building) o.stun = Math.max(o.stun, o.isHero ? T.sweepStun * 0.5 : T.sweepStun);
+      }
+    }
     this.hit(u, tg, d);
   }
 
@@ -1537,6 +1708,7 @@ export class Game {
     const lead = tg.isBase ? 0 : 0.2;
     p.tg = tg; p.ax = tg.x + (tg.vx || 0) * lead; p.az = tg.z + (tg.vz || 0) * lead; p.dmg = dmg; p.srcType = u.isHero ? 'hero' : u.type;
     p.splash = u.isHero ? 0 : u.T.splash || 0; // 法师的墨水弹落地溅一片
+    p.mark = u.isHero ? 0 : u.T.mark || 0; // 大法师：溅到的敌人被标记
     p.sx = u.x; p.sy = 1.5; p.sz = u.z;
     p.T = clamp(dist / 17, 0.25, 0.6);
     p.h = 0.25 + dist * 0.03;
@@ -1648,10 +1820,14 @@ export class Game {
             const tg = p.tg;
             if (this.isAlive(tg) && Math.hypot(tg.x - p.ax, tg.z - p.az) < 1.4 + tg.radius * 0.5) {
               this.hit({ type: p.srcType || 'tower', team: p.team }, tg, p.dmg, p.owner, p.sneak);
+              if (p.mark && tg.alive && !tg.isBase) tg.markT = Math.max(tg.markT, p.mark);
               if (p.splash && !tg.isBase) {
                 for (const o of this.units) {
                   if (!o.alive || o.team === p.team || o === tg || this.garrisoned(o)) continue;
-                  if (Math.hypot(o.x - tg.x, o.z - tg.z) - o.radius * 0.5 < p.splash) this.hit({ type: p.srcType, team: p.team }, o, p.dmg * 0.7, this.isAlive(p.owner) ? p.owner : null);
+                  if (Math.hypot(o.x - tg.x, o.z - tg.z) - o.radius * 0.5 < p.splash) {
+                    this.hit({ type: p.srcType, team: p.team }, o, p.dmg * 0.7, this.isAlive(p.owner) ? p.owner : null);
+                    if (p.mark && o.alive) o.markT = Math.max(o.markT, p.mark);
+                  }
                 }
               }
               // 荧光军医的墨水弹：溅到目标周围的一小片敌人，把他们都“划重点”（几秒内更挨打）
@@ -1680,6 +1856,7 @@ export class Game {
     if (!this.isAlive(tg)) return;
     // 外壳没破时，城里的驻军谁也打不到（技能、箭塔、滚铅笔都一样）
     if (!tg.isBase && this.garrisoned(tg)) return;
+    if (!tg.isBase && tg.T.dodge && Math.random() < tg.T.dodge) { this.fx.label('闪', tg.x, 2.2, tg.z, '#5b6475'); return; } // 游骑兵
     let mult;
     if (src.type === 'tower') mult = tg.isHero ? BASE.towerVsHero : tg.type === 'guard' ? BASE.towerVsGuard : 1; // 箭塔对英雄更疼，别在塔下硬扛
     else mult = tg.isBase ? (DMG_VS_BASE[src.type] === undefined ? 1 : DMG_VS_BASE[src.type]) : dmgMult(src.type, tg.type);
@@ -1720,6 +1897,8 @@ export class Game {
         if (tg.shield <= 0.5) tg.shield = 0;
       }
       tg.hp -= amount;
+      // 铁壁：近身打它的人吃反伤（反伤本身不会再被反）
+      if (!tg.isBase && tg.T.thorns && !src.thorn && from && from.T && from.T.range < 2.5 && this.isAlive(from)) this.hit({ type: tg.type, team: tg.team, thorn: true }, from, amount * tg.T.thorns);
       // 被打了就要还手：哪怕对方站在常规索敌范围之外（比如停在远处轰你的坦克）
       if (from && !tg.target && !tg.T.siege && !tg.T.building && !(tg.squad && tg.squad.march) && this.isAlive(from) && from.team !== tg.team && !this.garrisoned(from) && this.canReach(tg, from, this.rangeOf(tg))) {
         const dd = Math.hypot(from.x - tg.x, from.z - tg.z);
@@ -1745,6 +1924,12 @@ export class Game {
     const idx = u.squad.units.indexOf(u);
     if (idx >= 0) u.squad.units.splice(idx, 1);
     if (src) this.stats[u.team].losses++;
+    // 炸弹气球：掉下来在地上炸一片
+    if (u.T.deathBoom) {
+      const B = u.T.deathBoom;
+      this.fx.boom(u.x, u.z, u.team);
+      for (const o of this.units) if (o.alive && o.team !== u.team && !o.T.fly && !this.garrisoned(o) && Math.hypot(o.x - u.x, o.z - u.z) - o.radius < B.r) this.hit({ type: u.type, team: u.team }, o, B.dmg);
+    }
     if (src && (src.team === TEAM.PLAYER || src.team === TEAM.ENEMY)) this.stats[src.team].kills++;
     // 英雄在附近时，敌军的阵亡都会变成英雄经验（联机时红方英雄也一样）
     const gain = u.isHero ? 40 : u.type === 'giant' ? 30 : u.type === 'tank' ? 20 : u.type === 'catapult' ? 14 : u.type === 'cavalry' || u.type === 'guard' ? 6 : 4;
@@ -1763,6 +1948,7 @@ export class Game {
         S.deadT = Math.max(8, u.T.respawn - 6 * (S.up.reborn || 0));
         this.heroEvent(u.team, 'heroDead', { t: S.deadT });
       } else S.deadT = u.T.respawn;
+      if (this.hands) this.fillHand(u.team);
     }
     if (!u.squad.units.length) this.squadDirty = true;
   }
@@ -1878,12 +2064,12 @@ export class Game {
     // 医疗兵：身边的友军持续回血。一个人同一时刻只吃一份（几个医疗兵站一起不叠加），医疗兵之间可以互相治
     const medics = this.units.filter(u => u.alive && u.type === 'medic');
     if (medics.length) {
-      const M = UNITS.medic, r2 = M.healR * M.healR;
+      medics.sort((a, b) => b.T.heal - a.T.heal); // 军医长（进化过的）优先
       for (const o of this.units) {
         if (!o.alive || o.hp >= o.maxHp || o.T.building) continue;
         for (const m of medics) {
-          if (m === o || m.team !== o.team || (m.x - o.x) ** 2 + (m.z - o.z) ** 2 > r2) continue;
-          o.hp = Math.min(o.maxHp, o.hp + M.heal * dt);
+          if (m === o || m.team !== o.team || (m.x - o.x) ** 2 + (m.z - o.z) ** 2 > m.T.healR * m.T.healR) continue;
+          o.hp = Math.min(o.maxHp, o.hp + m.T.heal * dt);
           break;
         }
       }
@@ -2245,13 +2431,17 @@ export class Game {
         if (!UNIT_TYPES.includes(m.type)) break;
         if (!this.canBuy(E, m.type)) deny(this.cooldown[E][m.type] > 0 ? '这一队还在画，稍等一下' : '墨水不够');
         else if (!this.canDeploy(E, num(m.x), num(m.z), m.type)) deny('只能画在自己的蓝色虚线圈里');
-        else this.spawnSquad(E, m.type, num(m.x), num(m.z));
+        else { const s = this.spawnSquad(E, m.type, num(m.x), num(m.z)); if (s && this.onRemotePlaced) this.onRemotePlaced(s, num(m.x), num(m.z)); }
         break;
       case 'hero':
-        if (!this.canSummonHero(E)) deny(this.side[E].deadT > 0 ? '英雄正在复活，稍等一下' : `召唤英雄需要 ${this.side[E].def.cost} 墨水`);
-        else if (!this.canDeploy(E, num(m.x), num(m.z))) deny('英雄只能召唤在自己的蓝色虚线圈里');
-        else this.spawnHero(E, num(m.x), num(m.z));
+        {
+          const hid = typeof m.id === 'string' && HEROES[m.id] ? m.id : null;
+          if (!this.canSummonHero(E, hid)) deny(this.heroDecks[E] && !this.inHand(E, heroCard(hid || this.side[E].heroId)) ? '这位英雄的牌不在手里' : this.side[E].deadT > 0 ? '英雄正在复活，稍等一下' : `召唤英雄需要 ${this.side[E].def.cost} 墨水`);
+          else if (!this.canDeploy(E, num(m.x), num(m.z))) deny('英雄只能召唤在自己的蓝色虚线圈里');
+          else { const h = this.spawnHero(E, num(m.x), num(m.z), hid); if (h && this.onRemotePlaced) this.onRemotePlaced(h.squad, num(m.x), num(m.z)); }
+        }
         break;
+      case 'reroll': if (!this.reroll(E)) deny(`转运要 ${LUCK.reroll} 墨水`); break;
       case 'tech': if (typeof m.key === 'string' && TECHS[m.key]) this.buyTech(E, m.key); break;
       case 'cast': if (typeof m.type === 'string' && SKILLS[m.type]) this.castHero(m.type, num(m.x), num(m.z), this.aiHero); break;
     }
@@ -2285,6 +2475,13 @@ export class Game {
     for (const p of this.world.pots) { w.i8(Math.max(-127, Math.min(127, Math.round(p.cap * 127)))); w.i8(p.owner); }
     // 事件：提示、录下来的特效和音效、新飞的弹道
     const evs = this.mpEvents.splice(0);
+    // 对面那个人的手牌、金卡、下一张、三路状态：变了才发
+    const HD = this.hands[1];
+    if (HD) {
+      const hud = { h: HD.hand, g: [...HD.gold], n: this.nextCard(1), l: this.foeLanes || null };
+      const key = JSON.stringify(hud);
+      if (key !== this.hudSent) { this.hudSent = key; evs.push({ hud }); }
+    }
     for (const p of this.projectiles) {
       if (!p.fresh) continue;
       p.fresh = false;
@@ -2297,7 +2494,7 @@ export class Game {
     for (const u of list) {
       const type = UNIT_TYPES.indexOf(u.type), sq = u.squad;
       w.u32(u.id); w.u32(sq.id);
-      w.u8((flipTeam(u.team) << 7) | (u.isHero ? 127 : type)); w.u8(u.isHero ? heroIdx(u.heroId) : 255); // 最高位是阵营，低 7 位是兵种（127 = 英雄） // 阵营号按对面（收快照的人）的视角发
+      w.u8((flipTeam(u.team) << 7) | (u.isHero ? 127 : type)); w.u8(u.isHero ? heroIdx(u.heroId) : 200 + (sq.star || 1)); // 最高位是阵营，低 7 位是兵种（127 = 英雄） // 阵营号按对面（收快照的人）的视角发
       w.i16(Math.round(u.x * 100)); w.i16(Math.round(u.z * 100));
       w.u16(Math.min(65535, Math.round(Math.max(0, u.hp) * 10))); w.u16(Math.min(65535, Math.round(u.maxHp * 10)));
       w.u8(Math.max(0, Math.min(255, Math.round(u.move * 255))));
@@ -2331,8 +2528,13 @@ export class Game {
       return on;
     };
     this.spawnSquad = (team, type, px, pz) => { send({ op: 'deploy', type, x: x(px), z: x(pz) }); if (!this.firstSpawn) { this.firstSpawn = true; this.emit('firstSpawn'); } return null; };
-    this.spawnHero = (team, px, pz) => { send({ op: 'hero', x: x(px), z: x(pz) }); if (!this.firstSpawn) { this.firstSpawn = true; this.emit('firstSpawn'); } return null; };
+    this.spawnHero = (team, px, pz, id) => { send({ op: 'hero', x: x(px), z: x(pz), id: id || this.heroId }); if (!this.firstSpawn) { this.firstSpawn = true; this.emit('firstSpawn'); } return null; };
     this.buyTech = (team, key) => { send({ op: 'tech', key }); return false; };
+    // 手牌由房主说了算：这边不自己抽牌，转运发给房主；英雄卡能不能出只看牌在不在手里，墨水够不够让房主判
+    this.reroll = () => { if (this.ink[0] < LUCK.reroll) return false; send({ op: 'reroll' }); return true; };
+    this.fillHand = () => {};
+    this.nextCard = () => this.remoteNext || null;
+    this.canSummonHero = (team, id) => this.state === 'playing' && !(this.hero && this.hero.alive) && (!this.heroDeck || this.inHand(0, heroCard(id || this.heroId)));
     this.castHero = (type, px, pz) => { send({ op: 'cast', type, x: x(px), z: x(pz) }); return true; };
   }
 
@@ -2379,6 +2581,9 @@ export class Game {
         sq.units.push(u); this.units.push(u); this.unitById.set(id, u);
         u.vis.spawn(0.05);
       }
+      // 星级（非英雄的第二个字节是 200 + 星级）：个头、进化后的数值表跟着变
+      const star = u.isHero ? 0 : heroIdx - 200;
+      if (star >= 1 && star <= STAR_MAX && u.starSeen !== star) { u.starSeen = star; u.squad.star = star; u.T = evoStats(u.type, star); u.vis.big = STAR.size[star - 1]; u.vis.starN = star; u.vis.spawnT = 0; }
       u.tx = px; u.tz = pz; u.hp = hp; u.maxHp = maxHp; u.move = move; u.speedNow = move * u.T.speed;
       u.atkAnim = atk < 0 ? -1 : atk / 100;
       u.stun = flags & 1 ? 0.3 : 0; u.shield = flags & 2 ? 1 : 0; u.shieldT = 0.3; u.markT = flags & 4 ? 0.5 : 0;
@@ -2412,6 +2617,13 @@ export class Game {
 
   // 房主发来的事件：提示、特效、音效、弹道
   applyRemoteEvent(e) {
+    if (e.hud) {
+      const H = this.hands[0] || (this.hands[0] = { hand: [], queue: [], gold: new Set() });
+      H.hand = Array.isArray(e.hud.h) ? e.hud.h : []; H.gold = new Set(e.hud.g || []); H.queue = e.hud.n ? [e.hud.n] : [];
+      this.remoteNext = e.hud.n || null;
+      this.remoteLanes = e.hud.l || null;
+      return;
+    }
     if (e.proj) {
       const [kind, team, sx, sy, sz, ax, az, T, h, tg] = e.proj, lt = flipTeam(team);
       if (kind === 'arrow' || kind === 'blob' || kind === 'shell' || kind === 'plane') {
@@ -2475,7 +2687,8 @@ export class Game {
         if (!u.alive || u.team === b.team) continue;
         if (this.sneaking(u)) continue; // 潜行的部队，箭塔看不见
         const d = Math.hypot(u.x - b.towerX, u.z - b.towerZ) - u.radius;
-        if (d >= BASE.towerRange) continue;
+        // 射程里的都打；正在打这座城堡的远程兵（弓手、法师、坦克、英雄）站得再偏也够得着，不能白挨打。投石车射程更远，照旧够不着
+        if (d >= BASE.towerRange && !(u.target === b && this.edgeDist(u, b) <= BASE.returnRange)) continue;
         if (u.isHero && d < hd) { hd = d; hero = u; }
         if (d < bd) { bd = d; best = u; }
       }

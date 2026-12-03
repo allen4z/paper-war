@@ -650,7 +650,7 @@ function drawPaperPlane(p) {
 /* ---------------- 部件定义 ---------------- */
 // pos = 枢轴在父节点里的位置；off = 静止时枢轴在“单位坐标”里的位置（画卡片头像用）
 // layer = 叠放顺序；scale = 整个部件的绘制放大倍数（英雄用）
-function buildDefs(type, C) {
+function buildBase(type, C) {
   const d = [];
   const add = o => d.push(o);
   if (type.startsWith('hero_')) return buildHero(type.slice(5), C);
@@ -726,6 +726,211 @@ function buildDefs(type, C) {
     add({ ...armBox, name: 'armOff', x0: -0.3, x1: 0.3, pos: [-0.17, 0.45], z: 0.045, layer: 3, draw: p => drawArm(p, C, -0.04, 0.03, C.dark) });
     add({ ...armBox, name: 'armMain', x0: -0.2, x1: 0.32, pos: [0.17, 0.45], z: 0.05, layer: 4, draw: p => drawArm(p, C, 0.08, 0.03, C.dark) });
     add({ name: 'weapon', parent: 'armMain', x0: -0.2, y0: -0.56, x1: 0.6, y1: 0.56, pivot: [0, 0], pos: [0.08, -0.42], z: -0.012, layer: 3.5, rot: 0.35, draw: drawBow });
+  }
+  return d;
+}
+
+// 所有部件 = 本来的样子 + 升星才亮出来的进化部件
+function buildDefs(type, C) {
+  const base = buildBase(type, C);
+  return type.startsWith('hero_') ? base : base.concat(evoDefs(type, C, base));
+}
+
+/* ---------------- 进化造型：升到二星 / 三星才显示的部件 ---------------- */
+function drawCrown(p, cy) {
+  p.shape([[-0.2, cy], [0.24, cy], [0.28, cy + 0.2], [0.14, cy + 0.1], [0.02, cy + 0.25], [-0.1, cy + 0.1], [-0.24, cy + 0.2]], { fill: GOLD, smooth: false, lw: 0.02, jitter: 0.003, streaks: false });
+  p.dot(0.02, cy + 0.07, 0.04, '#e2463c', { lw: 0.01 });
+  for (const x of [-0.13, 0.17]) p.dot(x, cy + 0.06, 0.022, '#ffffff', { stroke: null });
+}
+const tri = (p, pts, fill, lw = 0.014) => p.shape(pts, { fill, smooth: false, lw, jitter: 0.002, streaks: false });
+
+// 每个进化部件都画在它所装饰的那个部件（on）的坐标里，跟着那个部件一起动。
+// star = 几星才显示；z = 比那个部件靠前（正）还是靠后（负）
+function evoDefs(type, C, base) {
+  const d = [], byName = {};
+  for (const b of base) byName[b.name] = b;
+  let n = 0;
+  const ov = (on, star, box, z, draw, extra = {}) => {
+    const b = byName[on];
+    d.push({ name: 'evo' + n++, parent: on === 'body' && b.parent === 'body' ? 'body' : on, star, x0: box[0], y0: box[1], x1: box[2], y1: box[3], pivot: b.pivot, pos: [0, 0], z, layer: 9 + n, draw, ...extra });
+  };
+  const RED = '#e2463c', ROYAL = '#7a4fc0', ORANGE = '#f08a4b'; // 大块的装饰不用红蓝：那是两边的队伍颜色
+  // 步兵三星：披风 + 金冠（法师是帽尖上一颗大金星）
+  const royal = (crownY = 0.88) => {
+    d.push({ name: 'evo' + n++, parent: 'body', star: 3, x0: -0.62, y0: 0, x1: 0.2, y1: 1.0, pivot: [0.06, 0.96], pos: [-0.1, 0.5], z: -0.014, layer: 1.5, draw: p => drawCape(p, { ...C, dark: ROYAL }) });
+    if (type === 'mage') ov('body', 3, [-0.4, 1.1, 0.3, 1.75], 0.012, p => { p.shape(Pen.star(-0.06, 1.46, 0.2, 0.085), { fill: GOLD, lw: 0.016, jitter: 0.003, streaks: false }); p.dot(-0.06, 1.46, 0.04, '#ffffff', { stroke: null }); });
+    else ov('body', 3, [-0.3, crownY - 0.04, 0.34, crownY + 0.3], 0.012, p => drawCrown(p, crownY));
+  };
+  if (type === 'sword') {
+    // 双刀客：拿盾的那只手也握上一把刀
+    d.push({ name: 'evo' + n++, parent: 'armOff', star: 2, x0: -0.16, y0: -0.15, x1: 0.86, y1: 0.15, pivot: [0, 0], pos: [-0.2, -0.39], z: 0.008, layer: 9, rot: 1.25, draw: drawSword });
+    royal();
+  } else if (type === 'archer') {
+    // 连弩手：弓上横一根弩臂，多搭两支箭
+    ov('weapon', 2, [-0.4, -0.34, 0.62, 0.34], 0.006, p => {
+      p.shape([[-0.36, -0.05], [0.2, -0.04], [0.2, 0.04], [-0.36, 0.05]], { fill: '#6b4a34', smooth: false, lw: 0.016, jitter: 0.002, streaks: false });
+      p.shape([[-0.36, -0.09], [-0.24, -0.09], [-0.24, 0.09], [-0.36, 0.09]], { fill: STEEL, smooth: false, lw: 0.012, jitter: 0.001, streaks: false });
+      for (const y of [-0.2, 0.2]) { p.line(-0.08, y, 0.42, y * 0.6, '#e3b23f', 0.026); tri(p, [[0.4, y * 0.6 - 0.04], [0.52, y * 0.6], [0.4, y * 0.6 + 0.04]], INK, 0.006); }
+    });
+    royal(0.9);
+  } else if (type === 'guard') {
+    // 铁壁：盾面长出一圈钢刺
+    ov('armOff', 2, [-0.66, -0.66, 0.42, 0.56], 0.008, p => {
+      for (const [x, y, a] of [[-0.42, 0.3, 2.5], [0.18, 0.3, 0.7], [-0.47, -0.12, 3.14], [0.23, -0.12, 0], [-0.3, -0.46, 4.0], [0.06, -0.46, 5.4]]) {
+        const cx = Math.cos(a), sy = Math.sin(a);
+        tri(p, [[x - sy * 0.06, y + cx * 0.06], [x + cx * 0.19, y + sy * 0.19], [x + sy * 0.06, y - cx * 0.06]], STEEL);
+      }
+      p.shape(Pen.star(-0.12, 0.02, 0.17, 0.07, 8), { fill: STEEL, lw: 0.014, jitter: 0.002, streaks: false });
+      p.dot(-0.12, 0.02, 0.05, RED, { lw: 0.01 });
+    });
+    royal();
+  } else if (type === 'medic') {
+    // 军医长：背上一只大药箱
+    ov('body', 2, [-0.62, 0.1, -0.1, 0.72], -0.012, p => {
+      p.shape(Pen.rrect(-0.56, 0.16, -0.16, 0.62, 0.05), { fill: '#ffffff', smooth: false, lw: 0.022, jitter: 0.003 });
+      p.shape([[-0.42, 0.3], [-0.3, 0.3], [-0.3, 0.5], [-0.42, 0.5]], { fill: RED, smooth: false, stroke: null, offset: 0 });
+      p.shape([[-0.46, 0.34], [-0.26, 0.34], [-0.26, 0.46], [-0.46, 0.46]], { fill: RED, smooth: false, stroke: null, offset: 0 });
+      p.line(-0.5, 0.64, -0.22, 0.64, '#6b4a34', 0.03);
+    });
+    royal(0.98);
+  } else if (type === 'mage') {
+    // 大法师：笔尖那滴墨变成一圈带星星的光环
+    ov('weapon', 2, [0.56, -0.36, 1.26, 0.36], 0.006, p => {
+      p.shape(Pen.circle(0.9, 0, 0.2, 20), { stroke: GOLD, lw: 0.04, jitter: 0.004 });
+      p.dot(0.9, 0, 0.12, '#bfe3ff', { lw: 0.016, jitter: 0.003 });
+      p.dot(0.87, 0.04, 0.04, '#ffffff', { stroke: null });
+      for (const a of [0.6, 2.6, 4.6]) p.shape(Pen.star(0.9 + Math.cos(a) * 0.28, Math.sin(a) * 0.28, 0.06, 0.025), { fill: GOLD, lw: 0.008, jitter: 0.001, streaks: false });
+    });
+    royal();
+  } else if (type === 'bomber') {
+    // 大爆竹：手里从一根变成一捆
+    ov('weapon', 2, [-0.08, -0.4, 0.86, 0.44], 0.006, p => {
+      for (const y of [0.2, -0.2]) {
+        p.shape([[0, y - 0.1], [0.46, y - 0.1], [0.46, y + 0.1], [0, y + 0.1]], { fill: RED, smooth: false, lw: 0.02, jitter: 0.002 });
+        p.strokeOpen([[0.46, y], [0.54, y + 0.05], [0.6, y]], '#6b4a34', 0.016, { smooth: true, jitter: 0.002 });
+        p.shape(Pen.star(0.64, y + 0.03, 0.07, 0.03, 6), { fill: '#ffd23a', lw: 0.008, jitter: 0.002, streaks: false });
+      }
+      p.shape([[0.18, -0.32], [0.28, -0.32], [0.28, 0.32], [0.18, 0.32]], { fill: GOLD, smooth: false, lw: 0.012, jitter: 0.001, streaks: false });
+    });
+    royal(0.92);
+  } else if (type === 'scout') {
+    // 游骑兵：脖子上一条长长的红围巾
+    ov('body', 2, [-1.0, 0.26, 0.0, 0.92], -0.012, p => {
+      p.shape([[-0.08, 0.56], [-0.5, 0.78], [-0.92, 0.66], [-0.7, 0.58], [-0.9, 0.42], [-0.5, 0.5], [-0.1, 0.44]], { fill: ORANGE, lw: 0.018, jitter: 0.004 });
+      p.strokeOpen([[-0.2, 0.56], [-0.5, 0.66], [-0.8, 0.62]], 'rgba(255,255,255,0.35)', 0.02, { smooth: true, jitter: 0.003 });
+    });
+    royal(0.92);
+  } else if (type === 'cavalry') {
+    // 重骑兵：马披上甲；三星镶金、头上一根金角
+    const box = [-1.2, 0, 1.34, 1.9];
+    ov('horse', 2, box, 0.004, p => {
+      p.shape([[0.62, 1.5], [0.8, 1.6], [0.98, 1.52], [1.13, 1.34], [0.96, 1.3], [0.78, 1.38]], { fill: STEEL, lw: 0.018, jitter: 0.003 });
+      p.dot(0.84, 1.47, 0.03, INK, { stroke: null });
+      p.shape([[0.3, 1.2], [0.52, 1.18], [0.66, 0.98], [0.54, 0.72], [0.28, 0.68]], { fill: STEEL, lw: 0.02, jitter: 0.004 });
+      p.shape([[-0.68, 1.0], [-0.5, 1.2], [-0.4, 1.2], [-0.44, 0.84], [-0.56, 0.76]], { fill: STEEL, lw: 0.02, jitter: 0.004 });
+      for (const [x, y] of [[0.36, 1.08], [0.52, 0.94], [0.4, 0.8], [-0.54, 1.02], [-0.5, 0.86]]) p.dot(x, y, 0.022, '#3a3f47', { stroke: null });
+    });
+    ov('horse', 3, box, 0.008, p => {
+      tri(p, [[0.84, 1.56], [0.98, 1.84], [0.98, 1.5]], GOLD);
+      p.strokeOpen([[0.3, 1.2], [0.52, 1.18], [0.66, 0.98], [0.54, 0.72], [0.28, 0.68]], GOLD, 0.03, { smooth: false, jitter: 0.003 });
+      p.strokeOpen([[-0.5, 1.2], [-0.68, 1.0], [-0.56, 0.76]], GOLD, 0.03, { smooth: false, jitter: 0.003 });
+      p.shape(Pen.star(0.46, 0.94, 0.09, 0.038), { fill: GOLD, lw: 0.01, jitter: 0.002, streaks: false });
+    });
+  } else if (type === 'tank') {
+    // 重型坦克：双管炮 + 炮塔加挂装甲；三星车体挂裙甲、车头一根撞角
+    ov('turret', 2, [-0.5, 0, 1.3, 0.68], 0.004, p => {
+      p.shape([[0.3, 0.07], [1.1, 0.08], [1.1, 0.18], [0.3, 0.19]], { fill: '#3b4048', smooth: false, lw: 0.02, streaks: false, jitter: 0.003 });
+      p.shape([[1.06, 0.045], [1.2, 0.05], [1.2, 0.21], [1.06, 0.215]], { fill: '#2a2e35', smooth: false, lw: 0.016, streaks: false, jitter: 0.002 });
+      p.shape([[0.12, 0.45], [0.35, 0.3], [0.37, 0.06], [0.2, 0.06]], { fill: STEEL, smooth: false, lw: 0.02, jitter: 0.003 });
+      for (const y of [0.14, 0.3]) p.dot(0.28, y, 0.02, '#3a3f47', { stroke: null });
+    });
+    ov('hull', 3, [-1.12, 0.3, 1.6, 0.9], 0.004, p => {
+      p.shape([[-1.0, 0.37], [1.04, 0.37], [1.0, 0.53], [-0.98, 0.53]], { fill: STEEL, smooth: false, lw: 0.022, jitter: 0.003 });
+      for (let x = -0.84; x <= 0.9; x += 0.29) p.dot(x, 0.45, 0.024, '#3a3f47', { stroke: null });
+      tri(p, [[1.12, 0.7], [1.52, 0.5], [1.18, 0.42]], STEEL, 0.02);
+      p.shape(Pen.star(-0.02, 0.66, 0.2, 0.085), { fill: GOLD, lw: 0.016, jitter: 0.003, streaks: false });
+    });
+  } else if (type === 'catapult') {
+    // 巨型投石车：横梁箍上铁箍、车头装撞角；三星架顶插一面金星旗
+    ov('frame', 2, [-1.12, 0.2, 1.5, 1.32], 0.004, p => {
+      for (const x of [-0.92, -0.5, 0.38, 0.8]) p.shape([[x, 0.24], [x + 0.12, 0.24], [x + 0.12, 0.48], [x, 0.48]], { fill: '#4a4f57', smooth: false, lw: 0.014, jitter: 0.002, streaks: false });
+      tri(p, [[1.04, 0.47], [1.44, 0.36], [1.0, 0.25]], STEEL, 0.02);
+    });
+    ov('frame', 3, [-0.4, 0.4, 0.8, 2.0], 0.008, p => {
+      p.line(0.02, 1.2, 0.02, 1.92, '#6b4a34', 0.034);
+      p.shape([[0.04, 1.92], [0.66, 1.76], [0.04, 1.54]], { fill: C.main, lw: 0.016, jitter: 0.003 });
+      p.shape(Pen.star(0.24, 1.74, 0.1, 0.042), { fill: GOLD, lw: 0.01, jitter: 0.002, streaks: false });
+      p.shape([[-0.27, 0.5], [0.27, 0.5], [0.23, 0.82], [-0.23, 0.82]], { fill: GOLD, smooth: false, lw: 0.02, jitter: 0.003 });
+      p.shape(Pen.star(0, 0.655, 0.105, 0.045), { fill: '#ffffff', lw: 0.011, jitter: 0.002, streaks: false });
+    });
+  } else if (type === 'plane') {
+    // 王牌机：红机头 + 机翼两道红杠；三星金尾翼、机翼上一颗金星
+    const box = [-1.0, -0.34, 1.1, 0.62];
+    ov('main', 2, box, 0.004, p => {
+      tri(p, [[0.6, 0.165], [1.0, 0.1], [0.56, 0.03]], ORANGE, 0.018);
+      p.shape([[0.0, 0.2], [0.12, 0.185], [0.02, 0.01], [-0.1, 0.01]], { fill: ORANGE, smooth: false, stroke: null, offset: 0 });
+      p.shape([[0.24, 0.17], [0.36, 0.155], [0.28, 0.04], [0.16, 0.025]], { fill: ORANGE, smooth: false, stroke: null, offset: 0 });
+    });
+    ov('main', 3, box, 0.008, p => {
+      tri(p, [[-0.9, 0.34], [-0.56, 0.3], [-0.66, 0.1]], GOLD, 0.018);
+      p.shape(Pen.star(-0.3, 0.2, 0.15, 0.064), { fill: GOLD, lw: 0.012, jitter: 0.002, streaks: false });
+      p.shape([[-0.02, 0.34], [-0.4, 0.56], [-0.62, 0.46], [-0.3, 0.4]], { fill: ROYAL, lw: 0.012, jitter: 0.003 });
+    });
+  } else if (type === 'balloon') {
+    // 炸弹气球：篮子底下换成一颗大炸弹，旁边再挂两颗小的；三星气球箍上金带、顶上一顶金冠
+    const box = [-0.9, -0.12, 0.9, 3.05];
+    ov('main', 2, box, 0.004, p => {
+      for (const x of [-0.3, 0.3]) { p.line(x, 0.36, x, 0.26, '#22304f', 0.02); p.dot(x, 0.2, 0.1, '#22304f', { lw: 0.014, jitter: 0.002 }); }
+      p.dot(0, 0.14, 0.22, '#1b2233', { lw: 0.02, jitter: 0.003 });
+      p.dot(-0.07, 0.21, 0.05, 'rgba(255,255,255,0.5)', { stroke: null });
+      p.strokeOpen([[0.12, 0.3], [0.2, 0.38], [0.27, 0.33]], '#6b4a34', 0.016, { smooth: true, jitter: 0.002 });
+      p.shape(Pen.star(0.3, 0.36, 0.07, 0.03, 6), { fill: '#ffd23a', lw: 0.008, jitter: 0.002, streaks: false });
+    });
+    ov('main', 3, box, 0.008, p => {
+      p.strokeOpen([[-0.76, 1.8], [-0.3, 1.7], [0.3, 1.7], [0.76, 1.8]], GOLD, 0.07, { smooth: true, jitter: 0.004 });
+      p.strokeOpen([[-0.62, 2.42], [0, 2.34], [0.62, 2.42]], GOLD, 0.05, { smooth: true, jitter: 0.004 });
+      drawCrown(p, 2.72);
+    });
+  } else if (type === 'tower') {
+    // 连发塔：钉帽上多一门炮、底座包上铁皮；三星再朝后架一门、钉帽镶金
+    const box = [-0.95, 0, 0.95, 2.85];
+    ov('main', 2, box, 0.004, p => {
+      p.shape([[0.04, 2.42], [0.84, 2.6], [0.84, 2.74], [0.04, 2.58]], { fill: '#2f333b', smooth: false, lw: 0.018, jitter: 0.002, streaks: false });
+      for (const s of [-1, 1]) p.shape([[s * 0.82, 0.02], [s * 0.5, 0.02], [s * 0.5, 0.62], [s * 0.78, 0.62]], { fill: STEEL, smooth: false, lw: 0.02, jitter: 0.003 });
+      for (const x of [-0.66, 0.66]) for (const y of [0.16, 0.48]) p.dot(x, y, 0.024, '#3a3f47', { stroke: null });
+    });
+    ov('main', 3, box, 0.008, p => {
+      p.shape([[-0.1, 2.16], [-0.82, 2.3], [-0.82, 2.44], [-0.1, 2.34]], { fill: '#2f333b', smooth: false, lw: 0.018, jitter: 0.002, streaks: false });
+      p.shape([[-0.5, 1.86], [0.5, 1.86], [0.47, 1.96], [-0.47, 1.96]], { fill: GOLD, smooth: false, lw: 0.016, jitter: 0.002, streaks: false });
+      p.shape(Pen.star(0, 0.34, 0.2, 0.085), { fill: GOLD, lw: 0.014, jitter: 0.002, streaks: false });
+    });
+  } else if (type === 'hut') {
+    // 兵营：两边扎上木栅栏；三星屋脊镶金、门上一颗大金星
+    const box = [-1.4, 0, 1.4, 2.3];
+    ov('main', 2, box, 0.004, p => {
+      for (const x of [-1.34, -1.14, -0.94, -0.74, -0.54, 0.4, 0.6, 0.8, 1.0, 1.2]) tri(p, [[x, 0.02], [x + 0.15, 0.02], [x + 0.15, 0.4], [x + 0.075, 0.54], [x, 0.4]], WOODC, 0.016);
+      p.line(-1.34, 0.26, -0.4, 0.26, '#6b4a34', 0.03);
+      p.line(0.4, 0.26, 1.35, 0.26, '#6b4a34', 0.03);
+    });
+    ov('main', 3, box, 0.008, p => {
+      p.strokeOpen([[-0.9, 0.46], [0, 1.7], [0.9, 0.46]], GOLD, 0.06, { smooth: false, jitter: 0.004 });
+      p.shape(Pen.star(0, 1.16, 0.2, 0.085), { fill: GOLD, lw: 0.014, jitter: 0.002, streaks: false });
+    });
+  } else if (type === 'giant') {
+    // 震地巨人：头顶一排钢刺、橡皮锤钉满铆钉；三星胸口换成大金星、头顶的刺镀金
+    const box = [-1.34, 0, 1.62, 3.45];
+    const spikes = (p, fill) => { for (let x = -0.66; x <= 0.7; x += 0.34) tri(p, [[x, 3.0], [x + 0.26, 3.0], [x + 0.13, 3.36]], fill, 0.02); };
+    ov('main', 2, box, 0.004, p => {
+      spikes(p, STEEL);
+      for (const x of [0.98, 1.2, 1.4]) for (const y of [0.94, 1.14]) p.dot(x, y, 0.04, '#3a3f47', { stroke: null });
+      p.shape([[-1.24, 2.16], [-0.78, 2.2], [-0.8, 1.96], [-1.24, 1.92]], { fill: STEEL, smooth: false, lw: 0.022, jitter: 0.003 });
+      p.shape([[0.82, 2.18], [1.26, 2.14], [1.28, 1.9], [0.84, 1.94]], { fill: STEEL, smooth: false, lw: 0.022, jitter: 0.003 });
+    });
+    ov('main', 3, box, 0.008, p => {
+      spikes(p, GOLD);
+      p.shape(Pen.star(0, 1.47, 0.36, 0.15), { fill: GOLD, lw: 0.02, jitter: 0.003, streaks: false });
+      p.strokeOpen([[-0.92, 2.02], [0.92, 2.02]], GOLD, 0.05, { smooth: false, jitter: 0.003 });
+    });
   }
   return d;
 }
@@ -831,6 +1036,7 @@ export class UnitVisual {
     for (const d of this.defs) {
       const n = new THREE.Object3D();
       n.position.set(d.pos[0], d.pos[1], d.z);
+      if (d.star) n.rotation.z = d.rot || 0;
       const parent = d.parent === 'body' ? this.body : d.parent === 'root' ? this.root : this.P[d.parent];
       parent.add(n);
       this.P[d.name] = n;
@@ -846,6 +1052,12 @@ export class UnitVisual {
     this.hpFill.position.set(-bw * 0.47, 0, 0.003);
     this.hp.add(this.hpBg, this.hpFill);
     this.root.add(this.hp);
+    // 头顶的金星：二星、三星的兵一眼认得出来
+    this.stars = new THREE.Object3D();
+    this.stars.position.set(0, this.spec.hpY, 0.3);
+    this.pips = [0, 1, 2].map(() => new THREE.Object3D());
+    this.stars.add(...this.pips);
+    this.root.add(this.stars);
 
     this.phase = Math.random() * Math.PI * 2;
     this.melee = type !== 'archer'; // 挥砍的动作（弓手是拉弓）
@@ -861,7 +1073,7 @@ export class UnitVisual {
     for (const d of this.defs) {
       const n = this.P[d.name];
       n.position.set(d.pos[0], d.pos[1], d.z);
-      n.rotation.set(0, 0, 0);
+      n.rotation.set(0, 0, d.star ? d.rot || 0 : 0);
     }
     this.face = this.faceTarget = this.team === 0 ? 1 : -1;
     this.walkT = Math.random() * 6;
@@ -870,6 +1082,8 @@ export class UnitVisual {
     this.flashT = 0;
     this.flashV = 0;
     this.ghostV = 0; // 潜行时变成影子的程度 0～1
+    this.big = 1; // 合成升星后个头变大
+    this.starN = 1; // 几星（头顶画几颗金星）
     this.colB = 1; // 当前写进实例颜色的亮度倍数
     this.flashDirty = true; // 复用旧木偶时把上一个单位留下的颜色刷掉
     this.frac = 1;
@@ -901,7 +1115,7 @@ export class UnitVisual {
     let pop = 1;
     if (this.spawnT < 1) pop = easeOutBack(Math.max(0, this.spawnT));
     const fx = Math.abs(this.face) < 0.05 ? (this.face < 0 ? -0.05 : 0.05) : this.face;
-    const sx = fx * (0.55 + 0.45 * pop) * SCALE, sy = Math.max(0.001, s.stretch * pop * SCALE);
+    const sx = fx * (0.55 + 0.45 * pop) * SCALE * this.big, sy = Math.max(0.001, s.stretch * pop * SCALE * this.big);
     this.root.scale.set(sx, sy, 1);
 
     // 受击闪白（实例颜色提亮）；潜行则变成深色的影子（压暗、带一点青灰）
@@ -921,6 +1135,11 @@ export class UnitVisual {
       this.frac = Math.max(0, s.frac);
       this.hpFill.scale.x = Math.max(0.001, this.spec.barW * 0.94 * this.frac);
     } else this.hp.visible = false;
+    if (this.starN > 1) {
+      this.stars.scale.set(1 / sx, 1 / sy, 1);
+      const bob = 0.05 * Math.sin(s.time * 3 + this.phase);
+      for (let i = 0; i < this.starN; i++) this.pips[i].position.set((i - (this.starN - 1) / 2) * 0.46, 0.3 + bob, 0);
+    }
 
     this.curMove += (s.move - this.curMove) * Math.min(1, dt * 14);
     if (this.type === 'tank') this.poseTank(dt, s);
@@ -1102,7 +1321,12 @@ export class UnitRenderer {
       this.barCap,
     );
     for (let i = 0; i < this.barCap; i++) this.barFg.setColorAt(i, WHITE);
-    for (const m of [this.barBg, this.barFg]) {
+    // 升星兵头顶的金星
+    const star = new THREE.Shape();
+    for (let i = 0; i < 10; i++) { const a = Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 0.1 : 0.24; star[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); }
+    this.starMesh = new THREE.InstancedMesh(new THREE.ShapeGeometry(star), new THREE.MeshBasicMaterial({ color: 0xf6b21a, side: THREE.DoubleSide }), this.barCap);
+    this.starMesh.renderOrder = 8;
+    for (const m of [this.barBg, this.barFg, this.starMesh]) {
       m.frustumCulled = false;
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       m.count = 0;
@@ -1123,7 +1347,7 @@ export class UnitRenderer {
       mesh.count = cap;
       for (let i = 0; i < cap; i++) { mesh.setMatrixAt(i, ZERO); mesh.setColorAt(i, WHITE); }
       this.scene.add(mesh);
-      parts.push({ name: d.name, geo, mat, mesh });
+      parts.push({ name: d.name, star: d.star || 0, geo, mat, mesh });
     }
     return { type, team, parts, list: [], free: [], cap };
   }
@@ -1180,7 +1404,7 @@ export class UnitRenderer {
 
   // 每帧把所有单位的节点矩阵写进实例缓冲
   upload(units) {
-    let n = 0;
+    let n = 0, ns = 0;
     for (const set of this.sets.values()) set.dirty = false;
     for (const u of units) {
       const v = u.vis;
@@ -1189,7 +1413,7 @@ export class UnitRenderer {
       const on = v.root.visible;
       if (on) v.root.updateMatrixWorld(true);
       for (const p of set.parts) {
-        p.mesh.setMatrixAt(v.index, on ? v.P[p.name].matrixWorld : ZERO);
+        p.mesh.setMatrixAt(v.index, on && p.star <= v.starN ? v.P[p.name].matrixWorld : ZERO); // 进化部件：星级够了才画
         if (v.flashDirty) {
           const b = v.colB;
           p.mesh.setColorAt(v.index, this.tmpC.setRGB(b, b, Math.min(1, b * (1 + 0.14 * v.ghostV))));
@@ -1204,7 +1428,10 @@ export class UnitRenderer {
         this.barFg.setColorAt(n, this.barC.setHex(v.frac > 0.55 ? 0x5fd068 : v.frac > 0.25 ? 0xf6c445 : 0xf0564b));
         n++;
       }
+      if (on && v.starN > 1) for (let i = 0; i < v.starN && ns < this.barCap; i++) this.starMesh.setMatrixAt(ns++, v.pips[i].matrixWorld);
     }
+    this.starMesh.count = ns;
+    this.starMesh.instanceMatrix.needsUpdate = true;
     for (const set of this.sets.values()) {
       if (!set.dirty) continue;
       for (const p of set.parts) p.mesh.instanceMatrix.needsUpdate = true;
@@ -1295,7 +1522,7 @@ export class UnitLayers {
 
 // 兵种卡片头像：把同一套部件画在一张图上
 export function makePortrait(type, team) {
-  const defs = buildDefs(type, palette(team)).slice().sort((a, b) => a.layer - b.layer);
+  const defs = buildDefs(type, palette(team)).filter(d => !d.star).sort((a, b) => a.layer - b.layer);
   const box = PORTRAIT_BOX[type];
   const pad = 10;
   const { canvas, ctx } = makeCanvas((box.x1 - box.x0) * box.s + pad * 2, (box.y1 - box.y0) * box.s + pad * 2);

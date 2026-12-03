@@ -366,7 +366,9 @@ export class Commander {
     const cd = g.cooldown[T], ink = g.ink[T];
     this.castSpells();
     const full = g.atCap(T); // 部队满了：只能修建筑
-    const options = UNIT_TYPES.filter(k => cd[k] <= 0 && g.inDeck(T, k) && !UNITS[k].spell && (!full || UNITS[k].building)); // 只能出自己卡组里的兵；法术另算
+    // 手里没有能出的兵（全是法术、或者都在冷却）：有闲钱就转运换一手
+    if (g.hands[T] && !g.hands[T].hand.some(k => UNITS[k] && !UNITS[k].spell && cd[k] <= 0) && ink > 80) g.reroll(T);
+    const options = UNIT_TYPES.filter(k => cd[k] <= 0 && g.inDeck(T, k) && g.inHand(T, k) && !UNITS[k].spell && (!full || UNITS[k].building)); // 只能出自己卡组里的兵；法术另算
     if (!options.length) return;
 
     // 按对手部队的构成出克制兵：对手哪种兵多，就多出克它的那种（counter 越大越针对）
@@ -382,7 +384,7 @@ export class Commander {
     }
     const w = { ...BASE_WEIGHT }, foeBase0 = g.world.bases[1 - T];
     // 克制兵：卡组里有第一选择就出它，没有就退到第二选择
-    const ctr = k => (g.inDeck(T, COUNTER_PICK[k]) ? COUNTER_PICK[k] : COUNTER_ALT[k]);
+    const ctr = k => (g.inDeck(T, COUNTER_PICK[k]) && g.inHand(T, COUNTER_PICK[k]) ? COUNTER_PICK[k] : COUNTER_ALT[k]);
     if (pcSum) for (const k of UNIT_TYPES) { const c = ctr(k); if (c) w[c] = (w[c] || 0) + (pc[k] / pcSum) * d.counter * 1.1; }
     if (threats.length) { const ct = ctr(threats[0].type); if (ct) w[ct] = (w[ct] || 0) + 0.4; }
     // 斥候是开局抢瓶子用的，后面就少出；巨人要等下半场墨水多了才攒得出来

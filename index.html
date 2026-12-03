@@ -8,8 +8,8 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>纸上战争 3D</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='5' width='26' height='22' rx='3' fill='%23fbf6e6' stroke='%232b2521' stroke-width='2'/%3E%3Cpath d='M7 12h18M7 17h18M7 22h12' stroke='%233f7df2' stroke-width='1.5'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="./style.css?v=2611300752" />
-  <script type="importmap">{"imports":{"three":"./vendor/three.module.js","./src/ai.js":"./src/ai.js?v=2611300752","./src/art.js":"./src/art.js?v=2611300752","./src/audio.js":"./src/audio.js?v=2611300752","./src/auto.js":"./src/auto.js?v=2611300752","./src/badge.js":"./src/badge.js?v=2611300752","./src/config.js":"./src/config.js?v=2611300752","./src/events.js":"./src/events.js?v=2611300752","./src/fx.js":"./src/fx.js?v=2611300752","./src/game.js":"./src/game.js?v=2611300752","./src/input.js":"./src/input.js?v=2611300752","./src/main.js":"./src/main.js?v=2611300752","./src/maps.js":"./src/maps.js?v=2611300752","./src/minigames.js":"./src/minigames.js?v=2611300752","./src/mp.js":"./src/mp.js?v=2611300752","./src/net.js":"./src/net.js?v=2611300752","./src/path.js":"./src/path.js?v=2611300752","./src/save.js":"./src/save.js?v=2611300752","./src/screens.js":"./src/screens.js?v=2611300752","./src/ui.js":"./src/ui.js?v=2611300752","./src/units.js":"./src/units.js?v=2611300752","./src/world.js":"./src/world.js?v=2611300752"}}</script>
+  <link rel="stylesheet" href="./style.css?v=2612030839" />
+  <script type="importmap">{"imports":{"three":"./vendor/three.module.js","./src/ai.js":"./src/ai.js?v=2612030839","./src/art.js":"./src/art.js?v=2612030839","./src/audio.js":"./src/audio.js?v=2612030839","./src/auto.js":"./src/auto.js?v=2612030839","./src/badge.js":"./src/badge.js?v=2612030839","./src/config.js":"./src/config.js?v=2612030839","./src/events.js":"./src/events.js?v=2612030839","./src/fx.js":"./src/fx.js?v=2612030839","./src/game.js":"./src/game.js?v=2612030839","./src/input.js":"./src/input.js?v=2612030839","./src/main.js":"./src/main.js?v=2612030839","./src/maps.js":"./src/maps.js?v=2612030839","./src/minigames.js":"./src/minigames.js?v=2612030839","./src/mp.js":"./src/mp.js?v=2612030839","./src/net.js":"./src/net.js?v=2612030839","./src/path.js":"./src/path.js?v=2612030839","./src/save.js":"./src/save.js?v=2612030839","./src/screens.js":"./src/screens.js?v=2612030839","./src/ui.js":"./src/ui.js?v=2612030839","./src/units.js":"./src/units.js?v=2612030839","./src/world.js":"./src/world.js?v=2612030839"}}</script>
 </head>
 <body data-theme="normal">
   <canvas id="scene"></canvas>
@@ -42,7 +42,7 @@
     </div>
 
     <div id="hint" class="sticky hidden"></div>
-    <div id="centerTop"><div id="toasts"></div></div>
+    <div id="centerTop"><div id="laneBar" class="hidden"></div><div id="toasts"></div></div>
     <div id="placingTip" class="hidden"></div>
     <div id="counterTip" class="note hidden"></div>
 
@@ -72,6 +72,10 @@
           <span class="chstate" id="heroState">召唤</span>
           <span class="cd" id="heroCd"></span>
         </button>
+        <div id="handSide" class="hidden">
+          <div id="nextCard" title="下一张补上来的牌"><small>下一张</small><img alt=""><b></b></div>
+          <button id="btnReroll" type="button" title="转运：花墨水把手牌全部换掉重抽，可能抽到金卡">转运<small></small></button>
+        </div>
       </div>
     </div>
 
@@ -158,6 +162,6 @@
       });
     }
   </script>
-  <script type="module" src="./src/main.js?v=2611300752"></script>
+  <script type="module" src="./src/main.js?v=2612030839"></script>
 </body>
 </html>

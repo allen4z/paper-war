@@ -121,7 +121,8 @@ export class NavGrid {
     const steps = Math.ceil(d / (this.cell * 0.5));
     if (pad > 0 && d > 1e-6) {
       const ox = (-dz / d) * pad, oz = (dx / d) * pad;
-      return this.lineClear(x0 + ox, z0 + oz, x1 + ox, z1 + oz, 0, team) && this.lineClear(x0 - ox, z0 - oz, x1 - ox, z1 - oz, 0, team);
+      // 中线也要查：一棵小树只占一两格，正好能卡在两条平行线中间
+      return this.lineClear(x0, z0, x1, z1, 0, team) && this.lineClear(x0 + ox, z0 + oz, x1 + ox, z1 + oz, 0, team) && this.lineClear(x0 - ox, z0 - oz, x1 - ox, z1 - oz, 0, team);
     }
     for (let i = 1; i <= steps; i++) {
       const t = i / steps;

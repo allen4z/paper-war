@@ -155,7 +155,7 @@ export class InputController {
     if (d.mode === 'maybe') {
       if (dist < 8) return;
       // 触屏：单指拖动 = 拖着地图走（选兵靠点、双击和「全选」）；鼠标：拖动 = 框选
-      d.mode = d.touch ? 'pan' : 'box';
+      d.mode = d.touch || this.app.auto.mode === 'lane' ? 'pan' : 'box'; // 分路自动打：没有框选，拖动就是移动镜头
       d.shift = e.shiftKey;
     }
     if (d.mode === 'pan') {
@@ -304,7 +304,7 @@ export class InputController {
     if (g.selected.size) { this.issueOrder(pick); return; }
     // 什么都没选中、又开着自动指挥：点地图 = 全军去那里；点敌方城堡 = 进攻；点自己的城堡 = 回防
     const auto = this.app.auto, ui = this.app.ui;
-    if (auto.mode === 'manual') return;
+    if (auto.mode === 'manual' || auto.mode === 'lane') return;
     if (pick.base) { ui.setAuto(pick.base.team === TEAM.PLAYER ? 'defend' : 'attack'); return; }
     const p = pick.unit ? { x: pick.unit.x, z: pick.unit.z } : pick.ground;
     if (!p || !g.inField(p.x, p.z, 0)) return;
@@ -404,6 +404,7 @@ export class InputController {
   stopPlacement() {
     const was = this.placing || this.ghost.visible;
     this.placing = null;
+    this.mergeHint = null;
     this.app.game.previewType = null;
     if (!this.casting) this.ghost.visible = false;
     this.app.world.setDeployZones(null);
@@ -422,8 +423,11 @@ export class InputController {
       this.ghost.material.color.set('#f6c445');
       return;
     }
-    const ok = this.app.game.canDeploy(TEAM.PLAYER, pick.ground.x, pick.ground.z, this.placing);
-    this.ghost.material.color.set(ok ? '#3f7df2' : '#ee574c');
+    const g = this.app.game, ok = g.canDeploy(TEAM.PLAYER, pick.ground.x, pick.ground.z, this.placing);
+    // 拖到同兵种的队伍身上 = 合成：圈变成金色，提示里写清楚会进化成什么
+    const mt = this.placing !== 'hero' && !UNITS[this.placing].spell ? g.mergeTarget(TEAM.PLAYER, this.placing, pick.ground.x, pick.ground.z) : null;
+    this.ghost.material.color.set(mt ? '#f6c445' : ok ? '#3f7df2' : '#ee574c');
+    if (mt !== this.mergeHint) { this.mergeHint = mt; this.app.ui.setMergeHint(mt); }
     this.ghostOk = ok;
   }
 
@@ -438,7 +442,7 @@ export class InputController {
     }
     if (this.placing === 'hero') {
       const h = g.spawnHero(TEAM.PLAYER, pick.ground.x, pick.ground.z);
-      if (h) g.select([h.squad]);
+      if (h) { g.select([h.squad]); this.afterPlace(h.squad, pick.ground); }
       this.stopPlacement();
       return;
     }
@@ -446,9 +450,16 @@ export class InputController {
     if (UNITS[this.placing].spell) { this.stopPlacement(); return; } // 法术：放完就完了
     if (!s) { if (g.mirror) this.stopPlacement(); return; } // 联机的加入者：指令已经发出去了，等房主把人画出来
     g.select([s]);
+    this.afterPlace(s, pick.ground);
     // 按住 Shift 可以连续部署
     if (!(shift && g.canBuy(TEAM.PLAYER, this.placing))) this.stopPlacement();
     else this.updateGhost(cx, cy);
+  }
+
+  // 放下去之后告诉玩家它走哪一路（合成的那一队早就定过路了，不会再变）
+  afterPlace(s, p) {
+    const word = this.app.auto.placed(s, p.x, p.z);
+    if (word) this.app.fx.label(word, p.x, 2.4, p.z, '#2f62c9');
   }
 
   /* ---------------- 英雄技能瞄准 ---------------- */
@@ -492,7 +503,7 @@ export class InputController {
         const el = document.activeElement;
         if (el && el !== document.body && el.blur) el.blur();
       }
-      if (UNIT_KEYS.includes(k)) { const t = this.app.ui.deckTypes[UNIT_KEYS.indexOf(k)]; if (t) this.startPlacement(t); return; }
+      if (UNIT_KEYS.includes(k)) { const t = (this.app.ui.handTypes || this.app.ui.deckTypes)[UNIT_KEYS.indexOf(k)]; if (t) this.startPlacement(t); return; }
       switch (k) {
         case '5': this.startPlacement('hero'); return;
         case 'q': this.startCast(this.app.game.heroDef.skills[0]); return;

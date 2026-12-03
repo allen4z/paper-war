@@ -177,7 +177,9 @@ export class BattleEvents {
 
   spawnPencil() {
     const g = this.game, p = this.props();
-    const z = (Math.round((Math.random() * 16 - 8) * 2) / 2);
+    // 四次里有三次对准某个墨水瓶滚过去（营地里人最多）；剩下一次随便挑一条线
+    const pots = g.world.pots, pot = pots.length && Math.random() < 0.75 ? pots[Math.floor(Math.random() * pots.length)] : null;
+    const z = pot ? Math.round((pot.z + (Math.random() - 0.5)) * 2) / 2 : (Math.round((Math.random() * 16 - 8) * 2) / 2);
     const dir = Math.random() < 0.5 ? 1 : -1;
     const mesh = p.pencil.clone();
     mesh.position.set(dir > 0 ? -38 : 38, 1.25, z);

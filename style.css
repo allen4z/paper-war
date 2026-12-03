@@ -851,3 +851,39 @@ body.portrait #hint, body.portrait #centerTop, body.portrait #selpanel { top: 18
 .deck-note b.style.rush { background: #dd6a3f; } .deck-note b.style.late { background: #6a56c4; } .deck-note b.style.turtle { background: #4d7f9a; } .deck-note b.style.mid { background: #5d9a4f; }
 .deck-cards { grid-template-columns: repeat(9, 1fr); }
 body.portrait .deck-cards { grid-template-columns: repeat(6, 1fr); }
+
+/* 分路自动打（默认）：不用选兵、不用下令，指挥用的按钮都收起来 */
+body.lane #autoBar, body.lane #autoBar + .vsep, body.lane #btnAll, body.lane #btnSneak, body.lane #selpanel { display: none !important; }
+
+/* 三路状态条：每一路现在是去占瓶子、在集结（还差几队）还是在进攻 */
+#laneBar { display: flex; gap: 6px; justify-content: center; margin-bottom: 6px; }
+#laneBar.hidden { display: none; }
+#laneBar span { background: #fffdf5; border: 2px solid var(--ink); border-radius: 10px 12px 9px 13px; padding: 3px 9px; font-size: 13px; white-space: nowrap; color: var(--pencil); }
+#laneBar span b { color: var(--ink); margin-right: 5px; }
+#laneBar span.go { color: #2f62c9; }
+#laneBar span.wait { background: #fff3c4; color: #8a6400; }
+#laneBar span.atk { background: #ffd9d4; color: #b3261e; }
+body.portrait #laneBar span { font-size: 12px; padding: 2px 6px; }
+
+/* 手牌：一次只亮出手里的几张；金卡镶金边；右边是「下一张」和「转运」 */
+.card.away { display: none; }
+.card.gold { background: #fff1b8; box-shadow: 0 0 0 3px #f6c445, 3px 5px 0 rgba(150,110,0,0.45); }
+.card.gold::after { content: "金 ★★"; position: absolute; top: -9px; left: 50%; transform: translateX(-50%); background: #f6c445; color: #4a3500; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 8px; border: 1.5px solid #8a6400; white-space: nowrap; }
+#handSide { display: flex; flex-direction: column; gap: 6px; align-items: center; margin-left: 4px; pointer-events: auto; order: 99; }
+#handSide.hidden { display: none; }
+#nextCard { width: 62px; background: #f4efe2; border: 2px dashed var(--pencil); border-radius: 10px; padding: 2px 2px 3px; text-align: center; opacity: 0.85; }
+#nextCard small { display: block; font-size: 11px; color: var(--pencil); }
+#nextCard img { height: 38px; display: block; margin: 0 auto; }
+#nextCard b { display: block; font-size: 11px; font-weight: 400; white-space: nowrap; overflow: hidden; }
+#btnReroll { width: 62px; background: var(--gold); border: 2px solid var(--ink); border-radius: 12px 10px 13px 9px; padding: 4px 0; font-size: 15px; font-weight: 700; cursor: pointer; }
+#btnReroll small { display: block; font-size: 11px; font-weight: 400; }
+#btnReroll.poor { filter: grayscale(0.85); opacity: 0.6; }
+body.portrait #nextCard, body.portrait #btnReroll { width: 54px; }
+#laneBar span.horn { background: var(--gold); color: var(--ink); font-weight: 700; }
+#laneBar { align-items: center; flex-wrap: wrap; }
+#laneBar span.horn { font-size: 16px; padding: 4px 14px 4px 12px; border-width: 3px; box-shadow: 2px 3px 0 rgba(43,37,33,0.3); }
+#laneBar span.horn i { font-style: normal; font-size: 30px; line-height: 1; font-weight: 700; margin: 0 4px; vertical-align: -3px; display: inline-block; min-width: 36px; text-align: center; }
+#laneBar span.horn.soon { background: #ff6b5e; color: #fff; animation: wiggle 0.5s ease-in-out infinite; }
+#laneBar span.horn.soon b { color: #fff; }
+body.portrait #laneBar span.horn { font-size: 14px; flex-basis: 100%; text-align: center; max-width: 180px; }
+body.portrait #laneBar span.horn i { font-size: 26px; }

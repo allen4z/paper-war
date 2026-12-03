@@ -116,26 +116,26 @@ export const UNITS = {
     counters: 'archer', hint: '近战 · 克制弓手、骑兵', tip: '便宜又快，贴身冲垮弓手，也能把骑兵拽下马',
   },
   archer: {
-    key: 'archer', cat: 'ranged', name: '弓手', squadName: '弓手小队', count: 4, cost: 70, cooldown: 7, strength: 5,
+    key: 'archer', cat: 'ranged', name: '弓手', squadName: '弓手小队', count: 4, cost: 75, cooldown: 7, strength: 5,
     hp: 42, dmg: 10, atkInterval: 1.25, atkAnim: 0.6, hitAt: 0.55,
     range: 7.5, speed: 3.1, radius: 0.34, acquire: 8.0, spacing: 1.5, projectile: 'arrow',
     counters: 'tank', hint: '远程 · 克制坦克', tip: '射程远，站定以后只在射程内开火；被近身就危险',
   },
   cavalry: {
-    key: 'cavalry', cat: 'melee', name: '骑兵', squadName: '骑兵小队', count: 3, cost: 90, cooldown: 9, strength: 6,
+    key: 'cavalry', cat: 'melee', name: '骑兵', squadName: '骑兵小队', count: 3, cost: 100, cooldown: 9, strength: 6,
     hp: 115, dmg: 17, atkInterval: 0.9, atkAnim: 0.45, hitAt: 0.45,
     range: 1.15, speed: 6.2, radius: 0.45, acquire: 7.0, spacing: 2.0, charge: 2.5,
     counters: 'archer', hint: '快速冲锋 · 克制弓手', tip: '跑得飞快，冲刺后的第一击伤害×2.5；怕剑士和坦克',
   },
   tank: {
-    key: 'tank', cat: 'ranged', name: '纸坦克', squadName: '坦克', count: 1, cost: 140, cooldown: 16, strength: 7,
+    key: 'tank', cat: 'ranged', name: '纸坦克', squadName: '坦克', count: 1, cost: 125, cooldown: 16, strength: 7,
     hp: 480, dmg: 30, atkInterval: 2.4, atkAnim: 0.55, hitAt: 0.35,
     range: 8.5, speed: 1.9, radius: 0.95, acquire: 9.0, spacing: 3.2,
     projectile: 'shell', splash: 1.5, counters: 'sword', hint: '重甲溅射 · 克制剑士、骑兵', tip: '溅射炮弹，但走得慢',
   },
   // 盾兵：扛线的。弓箭、箭塔、骑兵冲锋打在盾上都要打折，自己的输出很低；怕坦克的溅射
   guard: {
-    key: 'guard', cat: 'melee', name: '盾兵', squadName: '盾兵小队', count: 3, cost: 75, cooldown: 8, strength: 6,
+    key: 'guard', cat: 'melee', name: '盾兵', squadName: '盾兵小队', count: 3, cost: 85, cooldown: 8, strength: 6,
     hp: 190, dmg: 11, atkInterval: 1.0, atkAnim: 0.45, hitAt: 0.5,
     range: 1.2, speed: 3.0, radius: 0.42, acquire: 6.0, spacing: 1.3,
     counters: 'archer', hint: '举盾扛线 · 克制弓手、骑兵，不怕箭塔', tip: '弓箭和箭塔打在盾上只有一半伤害，骑兵冲不动它；输出很低，怕坦克的溅射',
@@ -149,7 +149,7 @@ export const UNITS = {
   },
   // 医疗兵：身边的友军持续回血（多个医疗兵不叠加），自己几乎不会打架
   medic: {
-    key: 'medic', cat: 'support', name: '医疗兵', squadName: '医疗小队', count: 2, cost: 80, cooldown: 12, strength: 3,
+    key: 'medic', cat: 'support', name: '医疗兵', squadName: '医疗小队', count: 2, cost: 65, cooldown: 12, strength: 3,
     hp: 60, dmg: 6, atkInterval: 1.3, atkAnim: 0.5, hitAt: 0.4,
     range: 6.0, speed: 3.3, radius: 0.34, acquire: 7.0, spacing: 1.5, projectile: 'blob',
     heal: 6, healR: 3.6, counters: '', hint: '治疗 · 身边友军持续回血', tip: '跟在前排后面，3.6 格内的友军每秒回 6 点生命（不叠加）；自己很脆，要保护好',
@@ -177,42 +177,42 @@ export const UNITS = {
   },
   // 墨水气球：慢吞吞飘向城堡和建筑，往下扔墨水弹。不理小兵
   balloon: {
-    key: 'balloon', cat: 'air', name: '墨水气球', squadName: '墨水气球', count: 1, cost: 125, cooldown: 16, strength: 5,
+    key: 'balloon', cat: 'air', name: '墨水气球', squadName: '墨水气球', count: 1, cost: 115, cooldown: 16, strength: 5,
     hp: 300, dmg: 62, atkInterval: 2.6, atkAnim: 0.6, hitAt: 0.5,
     range: 1.3, speed: 2.3, radius: 0.8, acquire: 8.0, spacing: 3.0, fly: true, siege: true,
     counters: 'base', hint: '空中攻城 · 只打城堡和建筑', tip: '飘过一切地形直奔城堡，不理会小兵，地面近战也够不着它；飞得慢，要靠弓手、法师、图钉塔或箭塔把它打下来。不能占墨水瓶',
   },
   // 图钉塔：摆在自己的部署圈里就不会动的炮台。过一阵子自己散架
   tower: {
-    key: 'tower', cat: 'building', name: '图钉塔', squadName: '图钉塔', count: 1, cost: 90, cooldown: 14, strength: 5,
+    key: 'tower', cat: 'building', name: '图钉塔', squadName: '图钉塔', count: 1, cost: 80, cooldown: 14, strength: 5,
     hp: 440, dmg: 18, atkInterval: 1.0, atkAnim: 0.35, hitAt: 0.4,
     range: 6.5, speed: 0, radius: 0.9, acquire: 6.5, spacing: 0, projectile: 'blob', building: true, life: 60,
     counters: 'plane', hint: '建筑 · 自动开火的炮台', tip: '摆在城堡或自己的墨水瓶旁边守家，天上地下都打；不会动，60 秒后自己散架。怕投石车和坦克',
   },
   // 折纸屋：隔一会儿走出一个纸剑士
   hut: {
-    key: 'hut', cat: 'building', name: '折纸屋', squadName: '折纸屋', count: 1, cost: 100, cooldown: 18, strength: 4,
+    key: 'hut', cat: 'building', name: '折纸屋', squadName: '折纸屋', count: 1, cost: 85, cooldown: 18, strength: 4,
     hp: 360, dmg: 0, atkInterval: 9, atkAnim: 0.3, hitAt: 0.5,
     range: 0, speed: 0, radius: 0.95, acquire: 0, spacing: 0, building: true, life: 50, spawnEvery: 6,
     counters: '', hint: '建筑 · 源源不断出纸剑士', tip: '每 6 秒走出一个剑士，自己去找最近的敌人；50 秒后散架。摆在前线的墨水瓶旁边最划算，怕投石车',
   },
   // 斥候：最便宜的一张卡。打不了架，但跑得快、出得快，开局抢瓶子、偷瓶子都靠它
   scout: {
-    key: 'scout', cat: 'melee', name: '斥候', squadName: '斥候小队', count: 3, cost: 35, cooldown: 4, strength: 3,
+    key: 'scout', cat: 'melee', name: '斥候', squadName: '斥候小队', count: 3, cost: 40, cooldown: 4, strength: 3,
     hp: 38, dmg: 6, atkInterval: 0.7, atkAnim: 0.36, hitAt: 0.5,
     range: 1.0, speed: 5.6, radius: 0.32, acquire: 5.0, spacing: 1.3,
-    counters: '', hint: '超低费 · 跑得快，抢瓶子', tip: '35 墨水三个人，4 秒就能再出一队：开局抢瓶子、绕后偷瓶子（缴获里面攒的墨水）最划算。谁都打不过，别拿去硬拼',
+    counters: '', hint: '超低费 · 跑得快，抢瓶子', tip: '40 墨水三个人，4 秒就能再出一队：开局抢瓶子、绕后偷瓶子（缴获里面攒的墨水）最划算。谁都打不过，别拿去硬拼',
   },
   // 订书机巨人：最贵的一张卡。不理小兵，一路走到敌方城堡开砸；皮极厚，要一群兵围着才啃得动
   giant: {
-    key: 'giant', cat: 'siege', name: '巨人', squadName: '订书机巨人', count: 1, cost: 230, cooldown: 28, strength: 10,
+    key: 'giant', cat: 'siege', name: '巨人', squadName: '订书机巨人', count: 1, cost: 205, cooldown: 28, strength: 10,
     hp: 1300, dmg: 56, atkInterval: 1.6, atkAnim: 0.6, hitAt: 0.5,
     range: 1.4, speed: 1.8, radius: 0.95, acquire: 7.0, spacing: 3.2, siege: true,
     counters: 'base', hint: '大费 · 肉盾攻城，只打城堡和建筑', tip: '画出来就自己朝敌方城堡走，不理会小兵，路上有建筑就先砸建筑。皮极厚，替身后的兵挡枪；前期攒不出来，等「下半场」墨水多了再出。怕一大群剑士和纸飞机围殴',
   },
   // 法术：花墨水，点在战场上任何地方，立刻生效
   eraser: {
-    key: 'eraser', cat: 'spell', name: '橡皮擦', squadName: '橡皮擦', count: 0, cost: 65, cooldown: 26, strength: 0, spell: true, icon: 'erase',
+    key: 'eraser', cat: 'spell', name: '橡皮擦', squadName: '橡皮擦', count: 0, cost: 55, cooldown: 26, strength: 0, spell: true, icon: 'erase',
     r: 2.2, dmg: 50, maxHit: 6, hint: '法术 · 擦掉一小片', tip: '点哪擦哪：离落点最近的 6 个敌人各受 50 点伤害（对英雄和建筑减半，擦不动城堡）。弓手、爆竹兵一擦就没，法师、纸飞机和剑士能剩一口气。冷却 26 秒',
   },
   glue: {
@@ -416,11 +416,49 @@ export const BASE = {
   radius: 4.3,
   towerDmg: 30,
   towerRange: 7.5, // 以箭塔自己（某座角楼）的位置算：离它远的那一侧就是突破口（对角离它 9 格，够不着）
+  returnRange: 9, // 还击：正在打城堡的敌人，离城墙这么近以内箭塔一定够得着（弓手 7.5、坦克 8.5；投石车 10.5 在外面）
   towerInterval: 1.2,
   towerVsGuard: 0.5, // 盾兵举着盾，箭塔打它只有一半伤害
   towerVsHero: 1.8, // 箭塔优先射英雄，而且对英雄更疼：近战英雄在塔下硬扛二十来秒就得撤
   lastStand: 0.35, // 城堡血量低于这个比例时箭塔射速加快
 };
+
+// 手牌和运气：卡组里的卡（6 张兵种卡 + 最多 2 张英雄卡）洗成一摞，手里一次只有 hand 张，出一张补一张。
+//   gold：补进来的兵种卡有这么大概率是金卡——打出来直接是二星（拿去合成就多升一星）
+//   reroll：「转运」花这么多墨水，把手牌全部换掉重抽
+//   heroes：一局最多带几位英雄（同一时刻场上只有一位；这位倒下了，另一位的卡马上就能抽到）
+export const LUCK = { hand: 4, gold: 0.12, reroll: 20, heroes: 2 };
+export const heroCard = id => 'hero:' + id;
+export const cardHero = card => (typeof card === 'string' && card.startsWith('hero:') ? card.slice(5) : null);
+
+// 合成：把一张卡拖到场上同兵种的队伍身上（在哪都行，不用在部署圈里），不新出一队，而是让那一队升一星。
+// 升星不只是加数值：每个兵种会「进化」出一个新本事（mods），二星学会、三星更强。
+// hp / dmg：各星级的生命、攻击倍数；size：个头；lucky：好运——有这么大概率一次连升两星
+export const STAR_MAX = 3;
+export const STAR = { hp: [1, 1.75, 2.4], dmg: [1, 1.55, 2.0], size: [1, 1.3, 1.6], lucky: 0.15 };
+export const EVO = {
+  sword: { name: '双刀客', desc: '每一刀横扫目标身边的敌人', mods: () => [{ sweep: 0.9 }, { sweep: 1.4 }] },
+  archer: { name: '连弩手', desc: '每次多射一个目标（半伤，三星多射两个）', mods: () => [{ multi: 2 }, { multi: 3 }] },
+  cavalry: { name: '重骑兵', desc: '冲锋更狠，还会把目标撞晕', mods: T => [{ chargeStun: 0.8, charge: T.charge * 1.3, dmg: T.dmg * 1.9 }, { chargeStun: 1.3, charge: T.charge * 1.6, dmg: T.dmg * 2.6 }] },
+  tank: { name: '重型坦克', desc: '炮弹炸开的范围更大', mods: T => [{ splash: T.splash * 1.35 }, { splash: T.splash * 1.7 }] },
+  guard: { name: '铁壁', desc: '近身打它的敌人会被反伤', mods: () => [{ thorns: 0.35 }, { thorns: 0.55 }] },
+  catapult: { name: '巨型投石车', desc: '射程更远、砸得更开', mods: T => [{ range: T.range + 1.5, acquire: T.acquire + 1.5, splash: T.splash * 1.3 }, { range: T.range + 3, acquire: T.acquire + 3, splash: T.splash * 1.5 }] },
+  medic: { name: '军医长', desc: '治疗更快、范围更大', mods: T => [{ heal: T.heal * 1.7, healR: T.healR + 1 }, { heal: T.heal * 2.0, healR: T.healR + 2 }] },
+  mage: { name: '大法师', desc: '被墨水弹溅到的敌人几秒内更挨打', mods: T => [{ mark: 2.5 }, { mark: 4, splash: T.splash * 1.4 }] },
+  bomber: { name: '大爆竹', desc: '炸得更开', mods: T => [{ splash: T.splash * 1.4 }, { splash: T.splash * 1.8 }] },
+  plane: { name: '王牌机', desc: '每第二下暴击（三星暴击更狠）', mods: () => [{ crit: 2, critMul: 2.0 }, { crit: 2, critMul: 2.3 }] },
+  balloon: { name: '炸弹气球', desc: '被打下来时在地上炸一片', mods: T => [{ deathBoom: { r: 2.6, dmg: T.dmg } }, { deathBoom: { r: 3.2, dmg: T.dmg * 1.8 } }] },
+  tower: { name: '连发塔', desc: '同时多打一个目标（半伤，三星多打两个），合成时重新计时', mods: () => [{ multi: 2 }, { multi: 3 }] },
+  hut: { name: '兵营', desc: '出纸剑士更快，合成时重新计时', mods: () => [{ spawnEvery: 4 }, { spawnEvery: 3 }] },
+  scout: { name: '游骑兵', desc: '有一定几率闪开攻击', mods: () => [{ dodge: 0.35 }, { dodge: 0.45 }] },
+  giant: { name: '震地巨人', desc: '每一锤震晕身边的敌人', mods: () => [{ sweep: 2.2, sweepStun: 0.4 }, { sweep: 2.8, sweepStun: 0.7 }] },
+};
+// 某个兵种升到 star 星时的数值表
+export function evoStats(type, star) {
+  const T = UNITS[type];
+  if (star <= 1 || !EVO[type]) return T;
+  return { ...T, dmg: T.dmg * STAR.dmg[star - 1], ...EVO[type].mods(T)[star - 2] };
+}
 
 // 潜行 / 偷袭：选中部队按 T 开关。潜行的人移动变慢，敌人要贴得很近才发现得了，箭塔看不见；
 // 从隐匿中打出的第一击伤害翻倍（偷袭），出手或挨打后暴露一段时间，之后自动重新隐匿
@@ -458,6 +496,7 @@ export const ECON = {
   rushBonus: 4,
   // 加时赛：对局超过这个秒数后墨水开始干涸，双方城堡每秒失去最大生命的 suddenDps（避免无限僵局）
   suddenDeath: 420,
+  homeR: 10, homeBonus: 1.2, // 守方优势：离自己城堡这么近的部队，伤害乘这么多（领先的一方推过来要付出代价）
   suddenDps: 0.006,
 };
 
@@ -472,13 +511,13 @@ export const TECHS = {
 // 难度只改变敌军的打法：决策多快、第一次多久来、多久来一次、带多少人、多会针对你的兵种。
 export const DIFFICULTY = {
   easy: {
-    name: '简单', theme: 'easy', think: 2.6, attackStrength: 13, minAttack: 5,
-    attackInterval: 130, relaunch: 32, firstAttack: 150, maxSquads: 6, counter: 0.2, keepDefender: true, patience: 0, homeGuard: 0, heroAfter: 150,
+    name: '简单', theme: 'easy', think: 3.2, attackStrength: 13, minAttack: 5,
+    attackInterval: 160, relaunch: 40, firstAttack: 190, maxSquads: 5, counter: 0.2, keepDefender: true, patience: 0, homeGuard: 0, heroAfter: 150,
     rankWin: 10, rankLoss: 10, heroXp: 1,
   },
   normal: {
     name: '普通', theme: 'normal', think: 1.5, attackStrength: 11, minAttack: 6,
-    attackInterval: 85, relaunch: 22, firstAttack: 95, maxSquads: 12, counter: 0.6, keepDefender: true, patience: 0.45, homeGuard: 0, heroAfter: 70,
+    attackInterval: 100, relaunch: 26, firstAttack: 115, maxSquads: 10, counter: 0.6, keepDefender: true, patience: 0.45, homeGuard: 0, heroAfter: 70,
     rankWin: 18, rankLoss: 6, heroXp: 1.5,
   },
   hard: {

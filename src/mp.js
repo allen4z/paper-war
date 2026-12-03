@@ -35,7 +35,10 @@ export class Mp {
   // 我方的出战配置：英雄、天赋、局外等级（联机时红方英雄也按真人规则算，房主需要知道这些）
   loadout() {
     const a = this.app, id = a.save.hero;
-    return { id, up: { ...(a.save.up[id] || {}) }, level: heroLevel(a.save.heroXp), deck: validDeck(a.save.deck) ? a.save.deck : DEFAULT_DECK };
+    // heroes / ups：这一局带的英雄卡（0～2 位）和各自的天赋
+    const heroes = a.save.heroes.slice(0, 2), ups = {};
+    for (const h of heroes) ups[h] = { ...(a.save.up[h] || {}) };
+    return { id: heroes[0] || id, up: { ...(a.save.up[heroes[0] || id] || {}) }, level: heroLevel(a.save.heroXp), deck: validDeck(a.save.deck) ? a.save.deck : DEFAULT_DECK, heroes, ups };
   }
   refresh() { const s = this.app.screens; if (s.isOpen() && s.page === 'room') s.render(); }
 

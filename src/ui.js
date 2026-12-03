@@ -1,11 +1,12 @@
 // 游戏中的 HUD：墨水、军衔、兵种卡片、英雄与技能、科技、选中面板、提示、小游戏。
 // 菜单、英雄、军衔、玩法、设置、结算这些整页界面在 screens.js 里。
-import { BEATS, fearedBy, beats, deckStyle, UNITS, UNIT_TYPES, UNIT_KEYS, TEAM, DIFFICULTY, SKILLS, TECHS, MINI, HERO_UP, ECON } from './config.js';
+import { BEATS, fearedBy, beats, deckStyle, UNITS, UNIT_TYPES, UNIT_KEYS, TEAM, DIFFICULTY, SKILLS, TECHS, MINI, HERO_UP, ECON, EVO, LUCK, HEROES, cardHero } from './config.js';
 import { makePortrait } from './units.js';
 import { makeIcon } from './art.js';
 import { rankOf, heroPoints } from './save.js';
 import { insigniaSVG } from './badge.js';
 import { MINI_IDS, MINI_GAMES, runMiniGame } from './minigames.js';
+import { HORN } from './auto.js';
 
 const $ = id => document.getElementById(id);
 
@@ -17,6 +18,14 @@ const HINTS = [
   '<b>④ 英雄和小游戏</b>：选中英雄后按 Q / E / R 放技能（按 O 看英雄页）；空闲时点「课间小游戏」（G）赚墨水、练英雄',
   '<b>⑤ 拆掉红色城堡就赢了</b>：剑士克弓手和骑兵，弓手克坦克，坦克克剑士和盾兵，盾兵克弓手和骑兵，投石车专拆城堡。赢了军衔会升，对手也会更强',
 ];
+
+// 默认玩法（兵放下去就自己打）用的便签；没写的那几张和上面一样
+const LANE_HINTS = {
+  1: '<b>① 出一张牌</b>：手里有 4 张牌，点一张（或直接拖到地图上）放在城堡周围的蓝色虚线圈里。<b>放在城堡左 / 中 / 右，它就走那一路</b>；放在城堡后面是防守',
+  2: '<b>② 不用指挥</b>：兵自己沿路去占墨水瓶，占完守在瓶子旁边。<b>顶上的冲锋号每 45 秒响一次，一响，守着瓶子的兵就一起冲向敌方城堡</b>',
+  3: '<b>③ 合成和运气</b>：把牌拖到场上<b>同兵种的队伍身上</b>，那一队升星进化。<b>金边的牌</b>打出来直接二星；手牌不顺就点<b>「转运」</b>花 20 墨水换一手',
+  4: '<b>④ 英雄</b>：英雄也是牌，抽到才能出，技能自己放。一局最多带两位，场上同时只有一位——这位倒下了，另一位的牌马上能抽到',
+};
 
 export class UI {
   constructor(app) {
@@ -50,6 +59,12 @@ export class UI {
   buildCards() {
     $('heroCard').addEventListener('click', () => this.app.input.startPlacement('hero'));
     this.bindCardDrag($('heroCard'), 'hero');
+    $('btnReroll').addEventListener('click', () => {
+      const g = this.app.game;
+      if (this.app.state !== 'playing') return;
+      if (g.reroll(0)) { this.app.sound.play('pickup'); this.app.input.stopPlacement(); this.toast(g.hands[0].gold.size ? '转运：抽到金卡了！' : '转运：手牌换了一手', 'me', 1600); }
+      else { this.app.sound.play('error'); this.toast(`转运要 ${LUCK.reroll} 墨水`, 'warn'); }
+    });
     // 拖卡片出兵：按住卡片拖到战场上松手（点一下卡片再点地面的老办法照样能用）
     window.addEventListener('pointermove', e => {
       const d = this.cardDrag, input = this.app.input;
@@ -214,6 +229,7 @@ export class UI {
         this.app.sound.play('alert', 0.8);
         break;
       case 'firstSpawn': this.hint(2); break;
+      case 'heroSwap': this.refreshHeroCard(); break;
       case 'firstOrder': this.hint(3); break;
       case 'heroDead': this.toast(`${H.name}倒下了，${Math.ceil(data.t)} 秒后可以重新召唤`, 'warn'); break;
       case 'heroReady':
@@ -233,8 +249,13 @@ export class UI {
       auto.setMode(mode);
     }
     for (const b of $('autoBar').querySelectorAll('[data-auto]')) b.classList.toggle('on', b.dataset.auto === auto.mode);
+    // 分路自动打：不用选兵、不用下令，指挥用的按钮都收起来
+    document.body.classList.toggle('lane', auto.mode === 'lane');
+    this.app.game.noSelect = auto.mode === 'lane';
+    if (auto.mode === 'lane') this.app.game.deselect();
     if (quiet) return;
     this.toast({
+      lane: '兵放下去就自己打：放在城堡左 / 中 / 右就走那一路，放在城堡后面是防守',
       capture: '占城：部队自己分头去占墨水瓶营地，占完了守在最前面的那个旁边',
       attack: '进攻：全军直奔敌方城堡',
       defend: '回防：全军回到自己城堡门口',
@@ -248,11 +269,13 @@ export class UI {
     const el = $('hint');
     clearTimeout(this.hintTimer);
     if (!this.app.save.hints || !HINTS[step]) { el.classList.add('hidden'); return; }
-    el.innerHTML = HINTS[step];
+    const lane = this.app.auto.mode === 'lane';
+    el.innerHTML = lane && LANE_HINTS[step] ? LANE_HINTS[step] : HINTS[step];
     el.classList.remove('hidden', 'pop');
     void el.offsetWidth;
     el.classList.add('pop');
-    if (step >= 3) this.hintTimer = setTimeout(() => this.hint(step + 1), step === 3 ? 12000 : 11000);
+    // 分路自动打没有「第一次下令」这一步：第二张便签看一会儿就自己翻页
+    if (step >= 3 || (lane && step === 2)) this.hintTimer = setTimeout(() => this.hint(step + 1), step === 3 ? 12000 : 11000);
   }
 
   toast(text, kind = '', dur = 3000) {
@@ -282,7 +305,17 @@ export class UI {
     if (!type) return;
     tip.textContent = type === 'hero'
       ? `${this.app.game.heroDef.name}：在蓝色虚线圈内点击，把他（她）画出来`
-      : UNITS[type].spell ? `${UNITS[type].name}：点战场上任何地方施放 · 右键 / Esc 取消` : `${UNITS[type].squadName}：在蓝色虚线圈内点击部署 · 按住 Shift 连续部署 · 右键 / Esc 取消`;
+      : UNITS[type].spell ? `${UNITS[type].name}：点战场上任何地方施放 · 右键 / Esc 取消`
+        : this.app.auto.mode === 'lane' ? `${UNITS[type].squadName}：放在城堡左 / 中 / 右 = 走那一路，放在城堡后面 = 防守${EVO[type] ? ' · 拖到同兵种身上 = 合成进化' : ''}`
+          : `${UNITS[type].squadName}：在蓝色虚线圈内点击部署 · 按住 Shift 连续部署 · 右键 / Esc 取消`;
+  }
+
+  // 正要出的卡拖到了同兵种的队伍身上：提示会合成出什么
+  setMergeHint(s) {
+    if (!this.placingType) return;
+    if (!s) { this.setPlacing(this.placingType); return; }
+    const E = EVO[s.type];
+    $('placingTip').textContent = `合成 → ${'★'.repeat(s.star + 1)} ${E.name}：${E.desc}（全队回满；有小概率好运连升两星）`;
   }
 
   setCasting(type) {
@@ -487,6 +520,11 @@ export class UI {
     const g = app.game, c = this.cache, H = g.heroDef;
     const ink = Math.floor(g.ink[0]);
     if (ink !== c.ink) { c.ink = ink; $('ink').textContent = ink; }
+    // 三路状态条（只在「兵放下去就自己打」时有）
+    const st = this.app.auto.mode === 'lane' && (g.mirror ? g.remoteLanes : this.app.auto.status);
+    // 最前面是冲锋号的倒计时：按对局时间算，双方同一时刻响
+    const laneHtml = st ? `<span class="horn${HORN - (g.time % HORN) <= 5 ? ' soon' : ''}"><b>冲锋号</b><i>${Math.ceil(HORN - (g.time % HORN))}</i>秒</span>` + st.slice().sort((a, b) => a.x - b.x).map(l => `<span class="${l.kind}"><b>${l.name}</b>${l.text}</span>`).join('') : '';
+    if (laneHtml !== c.lane) { c.lane = laneHtml; $('laneBar').innerHTML = laneHtml; $('laneBar').classList.toggle('hidden', !laneHtml); }
     // 「潜行」按钮亮起 = 选中的部队都在潜行
     let sk = 0, ns = 0;
     for (const s of g.selected) if (s.units.length) { ns++; if (s.sneak) sk++; }
@@ -524,6 +562,35 @@ export class UI {
     seg(g.world.bases[1], 'hpFoe', 'shellFoe', 'barFoe');
     const n = g.squadCount(0);
     if (n !== c.n) { c.n = n; $('armyN').textContent = n; }
+
+    // 手牌：只亮出手里的几张（按抽到的顺序排），金卡镶边；右边是下一张和转运
+    const hd = g.hands && g.hands[0];
+    if (hd) {
+      // 手里捏着另一位英雄的卡：英雄卡片和技能栏换成他（她）
+      const hid = cardHero(hd.hand.find(cardHero));
+      if (hid && hid !== g.heroId && !(g.hero && g.hero.alive)) g.useHero(0, hid);
+      const nx = g.nextCard(0), hkey = hd.hand.join() + '|' + [...hd.gold].join() + '|' + nx;
+      if (hkey !== c.hand) {
+        c.hand = hkey;
+        this.handTypes = hd.hand.filter(k => !cardHero(k));
+        for (const k of this.deckTypes) {
+          const el = this.cards[k].el, i = hd.hand.indexOf(k);
+          el.classList.toggle('away', i < 0);
+          el.classList.toggle('gold', hd.gold.has(k));
+          el.style.order = i;
+          const kb = el.querySelector('kbd'); if (kb && i >= 0) kb.textContent = UNIT_KEYS[this.handTypes.indexOf(k)] || '';
+        }
+        $('heroCard').classList.toggle('away', !!g.heroDeck && !hid);
+        $('heroCard').style.order = hd.hand.findIndex(cardHero);
+        const nh = cardHero(nx);
+        $('nextCard').querySelector('img').src = nx ? this.portrait(nh ? 'hero_' + nh : nx) : '';
+        $('nextCard').querySelector('b').textContent = nx ? (nh ? HEROES[nh].name : UNITS[nx].name) : '';
+        $('btnReroll').querySelector('small').textContent = LUCK.reroll + ' 墨水';
+      }
+      const rp = g.ink[0] < LUCK.reroll;
+      if (rp !== c.rp) { c.rp = rp; $('btnReroll').classList.toggle('poor', rp); }
+    }
+    if (!!hd !== c.hasHand) { c.hasHand = !!hd; $('handSide').classList.toggle('hidden', !hd); if (!hd) { this.handTypes = null; $('heroCard').classList.remove('away'); } }
 
     for (const type of this.deckTypes) {
       const cd = g.cooldown[0][type], poor = g.ink[0] < UNITS[type].cost;

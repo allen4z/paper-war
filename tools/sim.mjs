@@ -8,6 +8,8 @@
 //   node tools/sim.mjs ladder [每格几场]        电脑玩家打单机三个难度 × 三档军衔，看难度曲线
 //   node tools/sim.mjs herovs [每格几场]        一位英雄对 INK（默认 220）墨水的兵 —— 看小兵打不打得动英雄
 //   node tools/sim.mjs decks [局数]             两边各随机带 5 个兵种，看哪个兵种非带不可 / 带了就亏
+//   node tools/sim.mjs merge [每格几场]         合成值不值：一队 k 星对 k 队一星
+//   node tools/sim.mjs lane [每格几场]          只出兵、不指挥的玩家（分路自动打）对单机三个难度
 //   node tools/sim.mjs cap [每种几场]           部队数量上限的几种方案对比
 //   node tools/sim.mjs styles [每格几场]        快攻 / 后期 / 龟缩 / 均衡 四种流派互打
 //   node tools/sim.mjs snowball [每图几场]      90 秒时收入领先的一方最后赢了多少 —— 看先占营地是不是就赢定了
@@ -163,6 +165,76 @@ if (mode === 'duel') {
       if ((r.win === 0) !== flip) w++;
     }
     console.log(`${UNITS[k].name.padEnd(4, '　')} 偏科方胜率 ${pct(w / Math.max(1, g))}（${w}/${g}）  平均 ${(time / n / 60).toFixed(1)} 分钟`);
+  }
+} else if (mode === 'merge') {
+  // 合成值不值：一队 k 星的兵，对 k 队同兵种的一星兵（花的墨水一样）。0 上下 = 合成和多出一队差不多
+  const n = N || 10;
+  config.STAR.lucky = 0;
+  console.log(`一队 k 星 对 k 队一星（同兵种、同样墨水），每格 ${n} 场。格子里：打完之后合成那一方多剩百分之几的兵力（正 = 合成划算，负 = 多出一队划算）`);
+  for (const type of FIGHTERS.filter(k => config.EVO[k] && !UNITS[k].siege)) {
+    const row = [];
+    for (const k of [2, 3]) {
+      let w = 0;
+      for (let i = 0; i < n; i++) {
+        game.reset({ map: 'arena' });
+        for (const u of game.units.slice()) if (u.isHero) game.kill(u);
+        const a = game.summon(0, type, UNITS[type].count, 0, 6.5);
+        while (a.star < k) game.evolve(a);
+        const bs = [];
+        for (let j = 0; j < k; j++) bs.push(game.summon(1, type, UNITS[type].count, (j - (k - 1) / 2) * 3.4, -6.5));
+        game.orderMove([a], 0, 1.5, true); game.orderMove(bs, 0, -1.5, true);
+        let t = 0;
+        while (game.time < 90) {
+          game.update(DT);
+          if (!a.units.length || !bs.some(b => b.units.length)) break;
+          if (++t % 300 === 0) { game.orderMove([a], 0, -1, true); game.orderMove(bs, 0, 1, true); }
+        }
+        const va = value(0), vb = value(1);
+        w += va / UNITS[type].cost - vb / (k * UNITS[type].cost); // 剩下的兵力（按各自开局的份额算）
+      }
+      row.push(`${k} 星 ${(w / n >= 0 ? '+' : '') + Math.round(w / n * 100)}%`.padEnd(10));
+    }
+    console.log(`${UNITS[type].name.padEnd(4, '　')} ${row.join('   ')}`);
+  }
+} else if (mode === 'lane') {
+  // 「放下就自己打」好不好使：蓝方是一个只会出兵的笨玩家（随机认准手里一张牌攒钱出、六成放中路，三成的时候拿去合成），
+  // 部队全交给分路自动指挥；红方是真正的单机敌军
+  const { AutoPilot } = await import('../src/auto.js');
+  const n = N || 20, deck = config.DEFAULT_DECK.filter(k => !UNITS[k].spell);
+  console.log(`蓝方 = 只出兵、不指挥的玩家（基础卡组），红方 = 单机敌军。每格 ${n} 场，四张地图轮着打`);
+  for (const dk of (process.env.DIFF ? [process.env.DIFF] : ['easy', 'normal', 'hard'])) {
+    let w = 0, g = 0, time = 0, merges = 0;
+    for (let i = 0; i < n; i++) {
+      const foe = aiParamsForRank(0, DIFFICULTY[dk]);
+      const nh = process.env.HEROES === undefined ? 2 : +process.env.HEROES, heroes = [0, 1].slice(0, nh).map(k => HERO_IDS[(i + k * 3) % HERO_IDS.length]);
+      game.reset({ map: MAP_IDS[i % MAP_IDS.length], heroes, heroUps: {}, heroLevel: 1, aiParams: foe, deck: config.DEFAULT_DECK, aiDeck: config.randomDeck() }); // 和游戏里一样：电脑每局随机配一副
+      const auto = new AutoPilot({ game }); auto.setMode('lane');
+      const cb = new Commander(game, foe, 1), base = game.world.bases[0];
+      let t = 0, want = null;
+      while (game.state === 'playing' && game.time < 900) {
+        game.update(DT); cb.update(DT); auto.update(DT);
+        if ((t += DT) < 0.5) continue;
+        t = 0;
+        const x = base.x + [-4.5, 0, 0, 0, 4.5][Math.floor(Math.random() * 5)], z = base.z - 5; // 六成放中路，两边各两成
+        // 随便认准手里一张牌，攒到出得起为止（不然永远只出最便宜的那张，贵的牌把手牌卡死）；法术不会用，抽到就转运
+        const hand = game.hands[0].hand;
+        if (!hand.includes(want)) want = hand[Math.floor(Math.random() * hand.length)];
+        const card = want, hid = config.cardHero(card);
+        if (hid) { if (game.canSummonHero(0, hid)) { const h = game.spawnHero(0, x, z, hid); if (h) auto.placed(h.squad, x, z); } continue; }
+        const type = card;
+        if (UNITS[type].spell) { want = null; if (hand.every(k => UNITS[k] && UNITS[k].spell)) game.reroll(0); continue; }
+        if (!game.canBuy(0, type)) continue;
+        const same = game.squads.find(q => q.team === 0 && q.type === type && q.units.length && q.star < 3);
+        if (same && Math.random() < 0.3) { game.spawnSquad(0, type, same.units[0].x, same.units[0].z); merges++; continue; }
+        const sq = game.spawnSquad(0, type, x, z);
+        if (sq) auto.placed(sq, x, z);
+      }
+      time += game.time;
+      if (game.state !== 'over') continue;
+      g++;
+      if (game.world.bases[0].alive) w++;
+    }
+    console.log(`${DIFFICULTY[dk].name}  玩家方胜率 ${pct(w / Math.max(1, g))}（${w}/${g}）  平均 ${(time / n / 60).toFixed(1)} 分钟  每局合成 ${(merges / n).toFixed(1)} 次`);
   }
 } else if (mode === 'ladder') {
   // 单机的难度曲线：蓝方用一个固定水平的指挥官（普通难度的打法；PLAYER=hard 换成困难的打法）充当玩家，红方是真正的单机敌军（规则和游戏里一样）

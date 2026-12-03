@@ -122,21 +122,35 @@ function boot() {
     app.diff = ui.diff;
     app.lastHeroUp = false;
     // 电脑的卡组和打法：每局随机配一副（简单难度固定用基础卡组），再按卡组的流派调整打法
-    const aiDeck = ui.diff === 'easy' ? DEFAULT_DECK : randomDeck();
+    const aiDeck = randomDeck();
     applyStyle(params, deckStyle(aiDeck).key);
     // 出战英雄 + 他的天赋
     const heroId = app.save.hero;
     // 联机的加入者看到的是镜像的世界（自己的城堡在下方、是蓝色），镜头跟着转 180°
     app.world.mirror = !!mp && mp.role === 'guest';
     game.reset({ heroId, heroUp: app.save.up[heroId], heroLevel: heroLevel(app.save.heroXp), aiParams: params, mp, map: mp ? mp.map : app.pickMap(),
+      // 单机：带的英雄卡（0～2 位）洗进手牌里；联机还是老规矩，一位英雄随时能召唤
+      heroes: app.save.heroes, heroUps: app.save.up,
       // 卡组：自己的从存档里拿；电脑的每局随机配一副（简单难度固定用基础卡组）
       deck: validDeck(app.save.deck) ? app.save.deck : DEFAULT_DECK, aiDeck });
     app.ai = new Commander(game, params);
+    app.heroBot = new Commander(game, params, 0); // 只借它「英雄自己放技能」那一段，不让它出兵、不让它指挥
+    // 联机的房主：对面那个人只出牌，他的兵怎么走、英雄怎么放技能，也在这边替他算（规则和自己这边一模一样）
+    app.autoFoe = app.heroBotFoe = null;
+    game.onRemotePlaced = null;
+    game.foeLanes = null;
+    if (mp && mp.role === 'host') {
+      app.autoFoe = new AutoPilot(app, 1);
+      app.autoFoe.setMode('lane');
+      app.heroBotFoe = new Commander(game, params, 1);
+      game.onRemotePlaced = (s, x, z) => app.autoFoe.placed(s, x, z);
+    }
     app.setTheme(ui.diff);
     app.state = 'playing';
     app.input.startGame();
     // 自动指挥：触屏默认开着（占城），用鼠标的默认手动
-    ui.setAuto(touchDevice ? 'capture' : 'manual', true);
+    // 默认「分路」：兵放下去就自己打。设置里打开「手动指挥」才是以前那样自己选、自己点
+    ui.setAuto(mp || !app.save.manual ? 'lane' : touchDevice ? 'capture' : 'manual', true); // 联机一律是放下就自己打
     app.input.cam.flip = app.world.mirror ? Math.PI : 0;
     if (app.world.mirror) app.input.cam.dtz = -app.input.homeZ(); // 镜头一开始稍微偏向对面
     // 联机对局不能暂停、没有课间小游戏
@@ -269,7 +283,13 @@ function boot() {
       // 联机：房主这边推进模拟并发快照，加入者那边只把战场追上快照；都不用电脑指挥官
       if (app.mp && app.mp.active) app.mp.update(dt);
       else { game.update(dt); app.ai.update(dt); }
-      app.auto.update(dt);
+      // 联机的加入者只是照着房主的快照画：指挥、放技能都在房主那边算
+      if (!game.mirror) {
+        app.auto.update(dt);
+        if (app.autoFoe) { app.autoFoe.update(dt); game.foeLanes = app.autoFoe.status; }
+        // 兵放下去就自己打：英雄的技能也自己放（半秒看一次）
+        if (app.auto.mode === 'lane' && app.heroBot && (app.heroT = (app.heroT || 0) - dt) <= 0) { app.heroT = 0.5; app.heroBot.heroSkills(); if (app.heroBotFoe) app.heroBotFoe.heroSkills(); }
+      }
     }
     if (app.state === 'minigame' && ui.mgCtl) ui.mgCtl.update(dt);
     // 暂停和小游戏期间，战场画面保持不动
