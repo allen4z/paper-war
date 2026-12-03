@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { Pen, makeCanvas, canvasTexture } from './art.js';
 import { TEAM_INFO, INK } from './config.js';
+import { BOSS_LOOKS } from './bossart.js';
 
 const PX = 150; // 每个世界单位对应的像素
 const PAD = 8; // 贴图四周留白（像素），给出界的线条用
@@ -84,6 +85,12 @@ const PORTRAIT_BOX = {
   medic: { x0: -0.62, x1: 1.12, y0: -0.04, y1: 1.82, s: 116 },
   catapult: { x0: -1.5, x1: 1.3, y0: -0.04, y1: 2.0, s: 84 },
 };
+
+// 闯关 Boss 的专属造型（bossart.js）：每个一张贴图，和巨人、气球一样按「单张贴图的家伙」处理
+for (const [k, L] of Object.entries(BOSS_LOOKS)) {
+  SPEC[k] = L.spec;
+  PORTRAIT_BOX[k] = { x0: L.box[0], y0: L.box[1], x1: L.box[2], y1: L.box[3], s: 56 };
+}
 
 function palette(team) {
   const T = TEAM_INFO[team];
@@ -670,6 +677,7 @@ function buildBase(type, C) {
     hut: { x0: -1.3, y0: 0, x1: 1.3, y1: 2.3, draw: p => drawPaperHut(p, C) },
     giant: { x0: -1.34, y0: 0, x1: 1.62, y1: 3.16, draw: p => drawGiant(p, C) },
   };
+  if (BOSS_LOOKS[type]) { const [x0, y0, x1, y1] = BOSS_LOOKS[type].box; PROPS[type] = { x0, y0, x1, y1, draw: p => BOSS_LOOKS[type].draw(p, C) }; }
   if (PROPS[type]) { add({ name: 'main', parent: 'body', pivot: [0, 0], pos: [0, 0], z: 0.02, layer: 1, ...PROPS[type] }); return d; }
   if (type === 'catapult') {
     add({ name: 'arm', parent: 'body', x0: -1.46, y0: -0.7, x1: 0.72, y1: 0.44, pivot: [0, 0], pos: [0.02, 1.2], z: 0.012, layer: 0.5, draw: p => drawCataArm(p, C) });

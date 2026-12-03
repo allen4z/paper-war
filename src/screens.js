@@ -6,6 +6,7 @@ import { makeIcon } from './art.js';
 import { rankOf, heroLevel, heroXpFor, heroPoints, HERO_MAX_LEVEL } from './save.js';
 import { insigniaSVG } from './badge.js';
 import { MAPS, MAP_IDS } from './maps.js';
+import { STAGES } from './campaign.js';
 
 // 地图缩略图：照着地图数据画一张小示意图（瓶子是圆点，山是三角，墙和河是条）
 function mapThumb(m) {
@@ -54,6 +55,7 @@ export class Screens {
     this.portraits = {};
     this.icons = {};
     this.pausedByBook = false;
+    this.stageSel = null; // 主页上点选的那一关（null = 最新解锁的那关）
     this.wipeArmed = false;
     $('book').addEventListener('click', e => this.onClick(e));
     // 联机页：在验证码输入框里按回车 = 加入
@@ -65,6 +67,11 @@ export class Screens {
   portrait(vtype) {
     if (!this.portraits[vtype]) this.portraits[vtype] = UNITS[vtype] && UNITS[vtype].spell ? makeIcon(UNITS[vtype].icon) : makePortrait(vtype, 0);
     return this.portraits[vtype];
+  }
+  bossPortrait(type) {
+    const k = 'boss_' + type;
+    if (!this.portraits[k]) this.portraits[k] = makePortrait(type, 1);
+    return this.portraits[k];
   }
   icon(k) {
     if (!this.icons[k]) this.icons[k] = makeIcon(k);
@@ -127,6 +134,10 @@ export class Screens {
         this.refresh();
         break;
       }
+      case 'stage-pick': click(); this.stageSel = +d.stage; this.refresh(); break;
+      case 'stage':
+        if (!validDeck(save.deck)) { app.sound.play('error'); app.ui.toast(`出战卡组要选满 ${DECK_SIZE} 个兵种`, 'warn'); break; }
+        click(); app.startGame({ stage: +d.stage }); break;
       case 'start': if (!validDeck(save.deck)) { app.sound.play('error'); app.ui.toast(`出战卡组要选满 ${DECK_SIZE} 个兵种`, 'warn'); break; } click(); app.startGame(); break;
       case 'resume': click(); this.close(); break;
       case 'hero': click(); this.heroTab = d.hero; this.go('heroes'); break;
@@ -173,7 +184,7 @@ export class Screens {
         click();
         // 联机打完：房主点「再来一局」就重开；加入者只能等房主
         if (app.mp.lastGame) { if (app.mp.isHost) app.mp.startHost(); }
-        else app.startGame();
+        else app.startGame({ stage: app.stage });
         break;
       case 'menu': click(); app.backToMenu(); break;
       case 'mp-create': click(); app.mp.createRoom(); break;
@@ -205,12 +216,17 @@ export class Screens {
   render_home() {
     const app = this.app, save = app.save, diff = app.ui.diff, H = HEROES[save.hero];
     const r = rankOf(save.rank), D = DIFFICULTY[diff];
+    const sel = Math.min(this.stageSel === null ? save.stage : this.stageSel, save.stage, STAGES.length - 1), SB = STAGES[sel].boss;
     const winPct = save.games ? Math.round(save.wins / save.games * 100) : 0;
     $('pg_home').innerHTML = `
       <div class="home">
         <div class="home-main">
           <p class="kicker">一张草稿纸，两支铅笔画的大军</p>
           <h1 class="title">纸上战争<span class="badge3d">3D</span></h1>
+          <div class="block">
+            <div class="block-h"><b>闯关</b><span>一关一个 Boss：击败它（或拆掉红色城堡）就过关。已通过 ${Math.min(save.stage, STAGES.length)} / ${STAGES.length} 关。先点选一关，再点右边的「闯关」</span></div>
+            <div class="stage-cards">${STAGES.map((s, i) => `<button type="button" class="map-card${i === sel ? ' on' : ''}" data-act="stage-pick" data-stage="${i}" title="${s.boss.tip}" ${i > save.stage ? 'disabled' : ''}><img src="${this.bossPortrait(s.boss.look)}" alt=""><b>${i + 1} · ${s.name}</b><i>${i < save.stage ? '已通关' : i === save.stage ? `${MAPS[s.map].name} · ${DIFFICULTY[s.diff].name}` : '打过上一关解锁'}</i></button>`).join('')}</div>
+          </div>
           <div class="block">
             <div class="block-h"><b>难度</b><span>换难度 = 换一张纸、一张桌子</span></div>
             <div class="diff-cards">${['easy', 'normal', 'hard'].map(k => {
@@ -237,7 +253,9 @@ export class Screens {
         </div>
         <aside class="home-side">
           <div class="home-cta">
-            <button type="button" class="big-btn start${validDeck(save.deck) ? '' : ' dim'}" data-act="start">开始游戏</button>
+            <button type="button" class="big-btn start${validDeck(save.deck) ? '' : ' dim'}" data-act="stage" data-stage="${sel}">闯关 · 第 ${sel + 1} 关</button>
+            <span class="foe-note">Boss「${SB.name}」：${SB.tip}</span>
+            <button type="button" class="big-btn ghost${validDeck(save.deck) ? '' : ' dim'}" data-act="start">自由对战</button>
             <span class="foe-note">敌军打法：${D.name} + ${r.name}加成 · 会派英雄 · 墨水规则两边相同</span>
           </div>
           <button type="button" class="panel" data-act="page" data-page="heroes">
@@ -521,6 +539,31 @@ export class Screens {
           ${mp.isHost ? `<button type="button" class="big-btn" data-act="again" ${mp.peerHere && mp.inRoom ? '' : 'disabled'}>再来一局</button>` : '<span class="note-line soft">等房主开始下一局…</span>'}
           <button type="button" class="big-btn ghost" data-act="menu">返回房间</button>
           <button type="button" class="big-btn ghost" data-act="mp-leave-home">离开房间</button>
+        </div>
+      </div>`;
+      return;
+    }
+    // 闯关：不动军衔，赢了解锁下一关
+    if (rw.stage !== null && rw.stage !== undefined) {
+      const S = STAGES[rw.stage], next = rw.stage + 1 < STAGES.length;
+      $('pg_result').innerHTML = `
+      <div class="result">
+        <h2 class="res-title ${data.win ? 'win' : 'lose'}">${data.win ? (next ? `第 ${rw.stage + 1} 关 过关！` : '全部通关！') : '城堡被拆了…'}</h2>
+        <p class="res-sub">${data.win ? (next ? `「${S.boss.name}」被揉成了纸团。下一关：${STAGES[rw.stage + 1].name}。` : `最后的「${S.boss.name}」也倒下了，整本作业本都是你的。`) : `没挡住「${S.boss.name}」。提示：${S.boss.tip}。`}</p>
+        <div class="res-stats">
+          <div><b>${s.kills}</b><span>消灭敌人</span></div>
+          <div><b>${s.losses}</b><span>损失单位</span></div>
+          <div><b>${Math.round(s.spent)}</b><span>消耗墨水</span></div>
+          <div><b>${mm}:${ss}</b><span>用时</span></div>
+          <div><b>Lv.${g.heroBattle.level}</b><span>英雄战斗等级</span></div>
+        </div>
+        <div class="res-rewards">
+          <div><img src="${this.portrait('hero_' + H.key)}" alt=""><span><b>英雄经验 +${rw.heroXp}</b><em>${rw.heroUp ? `升到 Lv.${rw.heroLevel}，获得技能点！` : `当前 Lv.${rw.heroLevel}`}</em></span></div>
+        </div>
+        <div class="res-actions">
+          ${data.win && next ? `<button type="button" class="big-btn" data-act="stage" data-stage="${rw.stage + 1}">下一关</button>` : ''}
+          <button type="button" class="big-btn${data.win && next ? ' ghost' : ''}" data-act="again">再打一次</button>
+          <button type="button" class="big-btn ghost" data-act="menu">返回主页</button>
         </div>
       </div>`;
       return;

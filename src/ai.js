@@ -83,7 +83,7 @@ export class Commander {
     const g = this.game, d = this.d, T = this.team;
     const base = g.world.bases[T];
     if (!base.alive) return;
-    const mine = g.squads.filter(s => s.team === T && s.units.length);
+    const mine = g.squads.filter(s => s.team === T && s.units.length && !s.noAi); // noAi：闯关的 Boss 和它的护卫自己走
     this.summonHero();
     this.updateRaid(g.world.bases[1 - T]);
 

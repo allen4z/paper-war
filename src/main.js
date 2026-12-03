@@ -16,6 +16,7 @@ import { UnitRenderer, UnitLayers, setUnitScale } from './units.js';
 import { DIFFICULTY, THEMES, HERO_GROW, DEFAULT_DECK, validDeck, randomDeck, deckStyle, applyStyle, aiParamsForRank } from './config.js';
 import { loadSave, writeSave, freshSave, rankOf, heroLevel } from './save.js';
 import { MAPS, MAP_IDS } from './maps.js';
+import { STAGES, BossFight } from './campaign.js';
 
 const $ = id => document.getElementById(id);
 const hide = (id, on) => $(id).classList.toggle('hidden', on);
@@ -66,6 +67,7 @@ function boot() {
   const app = {
     renderer, scene, camera, view, game, world, nav: world.nav, fx, sound, pool, layers, tex: T,
     state: 'menu', time: 0, diff: 'normal', save: save0, lastHeroUp: false,
+    stage: null, boss: null, // 闯关：正在打第几关（从 0 数）和这一关的 Boss
   };
 
   /* ---------- 主题：换难度就换纸张、桌面和灯光 ---------- */
@@ -114,26 +116,31 @@ function boot() {
   // opts.mp：联机对局 { role: 'host' | 'guest', towers, foe }。不传就是打电脑
   app.startGame = (opts = {}) => {
     const mp = opts.mp || null;
-    const diff = DIFFICULTY[ui.diff] || DIFFICULTY.normal;
-    const tier = rankOf(app.save.rank).tier;
+    // opts.stage：闯关的第几关（从 0 数）。地图、敌军难度和卡组都按这一关的来，不看主页上选的
+    const stage = mp ? null : STAGES[opts.stage] || null;
+    const diffKey = stage ? stage.diff : ui.diff;
+    const diff = DIFFICULTY[diffKey] || DIFFICULTY.normal;
+    const tier = stage ? stage.tier : rankOf(app.save.rank).tier;
     const params = aiParamsForRank(tier, diff);
     // 敌方英雄的等级跟着玩家的英雄走（低 HERO_GROW.foeLag 级）：否则玩家养了英雄之后，敌方的英雄就成了送经验的
     params.heroLevel = Math.max(params.heroLevel, heroLevel(app.save.heroXp) - HERO_GROW.foeLag);
-    app.diff = ui.diff;
+    app.diff = diffKey;
+    app.stage = stage ? opts.stage : null;
     app.lastHeroUp = false;
     // 电脑的卡组和打法：每局随机配一副（简单难度固定用基础卡组），再按卡组的流派调整打法
-    const aiDeck = randomDeck();
+    const aiDeck = stage ? stage.deck : randomDeck();
     applyStyle(params, deckStyle(aiDeck).key);
     // 出战英雄 + 他的天赋
     const heroId = app.save.hero;
     // 联机的加入者看到的是镜像的世界（自己的城堡在下方、是蓝色），镜头跟着转 180°
     app.world.mirror = !!mp && mp.role === 'guest';
-    game.reset({ heroId, heroUp: app.save.up[heroId], heroLevel: heroLevel(app.save.heroXp), aiParams: params, mp, map: mp ? mp.map : app.pickMap(),
+    game.reset({ heroId, heroUp: app.save.up[heroId], heroLevel: heroLevel(app.save.heroXp), aiParams: params, mp, map: mp ? mp.map : stage ? stage.map : app.pickMap(),
       // 单机：带的英雄卡（0～2 位）洗进手牌里；联机还是老规矩，一位英雄随时能召唤
       heroes: app.save.heroes, heroUps: app.save.up,
       // 卡组：自己的从存档里拿；电脑的每局随机配一副（简单难度固定用基础卡组）
       deck: validDeck(app.save.deck) ? app.save.deck : DEFAULT_DECK, aiDeck });
     app.ai = new Commander(game, params);
+    app.boss = stage ? new BossFight(game, stage) : null;
     app.heroBot = new Commander(game, params, 0); // 只借它「英雄自己放技能」那一段，不让它出兵、不让它指挥
     // 联机的房主：对面那个人只出牌，他的兵怎么走、英雄怎么放技能，也在这边替他算（规则和自己这边一模一样）
     app.autoFoe = app.heroBotFoe = null;
@@ -145,7 +152,7 @@ function boot() {
       app.heroBotFoe = new Commander(game, params, 1);
       game.onRemotePlaced = (s, x, z) => app.autoFoe.placed(s, x, z);
     }
-    app.setTheme(ui.diff);
+    app.setTheme((stage && stage.theme) || diffKey);
     app.state = 'playing';
     app.input.startGame();
     // 自动指挥：触屏默认开着（占城），用鼠标的默认手动
@@ -170,6 +177,8 @@ function boot() {
     // 不在房间里了（或者成了房主）：世界恢复成正常摆法，蓝军在下方
     if (!(app.mp && app.mp.inRoom && app.mp.net.role === 'guest')) app.world.mirror = false;
     game.reset();
+    app.boss = null;
+    app.stage = null;
     app.state = 'menu';
     app.input.menuMode = true;
     app.input.stopPlacement();
@@ -207,8 +216,11 @@ function boot() {
     }
     const d = DIFFICULTY[app.diff], save = app.save;
     const before = rankOf(save.rank), ptsBefore = save.rank;
+    const campaign = app.stage !== null;
+    // 闯关不动军衔：过了这一关就解锁下一关
+    if (campaign) { if (win) save.stage = Math.max(save.stage, app.stage + 1); }
     // 赢：加分（速胜再 +5）；输：扣分，但不低于 0。难度越高，赢得越多、输得越少
-    save.rank = Math.max(0, save.rank + (win ? d.rankWin + (game.time < 240 ? 5 : 0) : -d.rankLoss));
+    else save.rank = Math.max(0, save.rank + (win ? d.rankWin + (game.time < 240 ? 5 : 0) : -d.rankLoss));
     const after = rankOf(save.rank);
     const heroBefore = heroLevel(save.heroXp);
     const heroXp = Math.round(game.heroBattle.xp * d.heroXp) + (win ? 15 : 5);
@@ -218,6 +230,7 @@ function boot() {
     save.played[game.heroId] = (save.played[game.heroId] || 0) + 1;
     app.saveNow();
     const rewards = {
+      stage: campaign ? app.stage : null,
       rankDelta: save.rank - ptsBefore,
       rankUp: after.tier > before.tier,
       rankDown: after.tier < before.tier,
@@ -282,7 +295,7 @@ function boot() {
     if (app.state === 'playing') {
       // 联机：房主这边推进模拟并发快照，加入者那边只把战场追上快照；都不用电脑指挥官
       if (app.mp && app.mp.active) app.mp.update(dt);
-      else { game.update(dt); app.ai.update(dt); }
+      else { game.update(dt); app.ai.update(dt); if (app.boss) app.boss.update(dt); }
       // 联机的加入者只是照着房主的快照画：指挥、放技能都在房主那边算
       if (!game.mirror) {
         app.auto.update(dt);

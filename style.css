@@ -879,11 +879,27 @@ body.portrait #laneBar span { font-size: 12px; padding: 2px 6px; }
 #btnReroll small { display: block; font-size: 11px; font-weight: 400; }
 #btnReroll.poor { filter: grayscale(0.85); opacity: 0.6; }
 body.portrait #nextCard, body.portrait #btnReroll { width: 54px; }
-#laneBar span.horn { background: var(--gold); color: var(--ink); font-weight: 700; }
+#hornBar span.horn { background: var(--gold); color: var(--ink); font-weight: 700; }
 #laneBar { align-items: center; flex-wrap: wrap; }
-#laneBar span.horn { font-size: 16px; padding: 4px 14px 4px 12px; border-width: 3px; box-shadow: 2px 3px 0 rgba(43,37,33,0.3); }
-#laneBar span.horn i { font-style: normal; font-size: 30px; line-height: 1; font-weight: 700; margin: 0 4px; vertical-align: -3px; display: inline-block; min-width: 36px; text-align: center; }
-#laneBar span.horn.soon { background: #ff6b5e; color: #fff; animation: wiggle 0.5s ease-in-out infinite; }
-#laneBar span.horn.soon b { color: #fff; }
-body.portrait #laneBar span.horn { font-size: 14px; flex-basis: 100%; text-align: center; max-width: 180px; }
-body.portrait #laneBar span.horn i { font-size: 26px; }
+#hornBar span.horn { font-size: 16px; padding: 4px 14px 4px 12px; border-width: 3px; box-shadow: 2px 3px 0 rgba(43,37,33,0.3); }
+#hornBar span.horn i { font-style: normal; font-size: 30px; line-height: 1; font-weight: 700; margin: 0 4px; vertical-align: -3px; display: inline-block; min-width: 36px; text-align: center; }
+#hornBar span.horn.soon { background: #ff6b5e; color: #fff; animation: wiggle 0.5s ease-in-out infinite; }
+#hornBar span.horn.soon b { color: #fff; }
+body.portrait #hornBar span.horn { font-size: 14px; }
+body.portrait #hornBar span.horn i { font-size: 26px; }
+
+/* 闯关：Boss 血条、主页上的关卡卡片 */
+#bossBar { display: grid; gap: 3px; justify-items: center; width: min(420px, 80vw); }
+#bossBar.hidden { display: none; }
+#bossBar b { font-size: 15px; color: #b1342c; background: #fffdf5; border: 2px solid var(--ink); border-radius: 10px 12px 9px 13px; padding: 1px 10px; }
+#bossBar .bar { width: 100%; height: 12px; background: #fffdf5; border: 2px solid var(--ink); border-radius: 7px; overflow: hidden; }
+#bossBar .bar i { display: block; height: 100%; background: #ee574c; transition: width 0.15s; }
+.stage-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 8px; }
+.stage-cards .map-card { min-width: 0; }
+.stage-cards .map-card img { width: 58px; height: 58px; object-fit: contain; }
+.stage-cards .map-card:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+#hornBar { display: flex; justify-content: center; }
+#hornBar.hidden { display: none; }
+#hornBar span.horn { border: 3px solid var(--ink); border-radius: 10px 12px 9px 13px; white-space: nowrap; }
+#hornBar span.horn b { margin-right: 5px; }
+.stage-cards .map-card b { font-size: 13px; white-space: normal; text-align: center; line-height: 1.2; }

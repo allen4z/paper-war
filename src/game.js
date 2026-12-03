@@ -934,7 +934,7 @@ export class Game {
     if (!EVO[type]) return null;
     let best = null, bd = 2.2;
     for (const u of this.units) {
-      if (!u.alive || u.team !== team || u.type !== type || u.squad.star >= STAR_MAX || (u.life !== undefined && !u.T.building)) continue;
+      if (!u.alive || u.team !== team || u.type !== type || u.squad.star >= STAR_MAX || u.squad.noAi || (u.life !== undefined && !u.T.building)) continue; // noAi：闯关的 Boss 不能被合成（会把它的数值冲掉）
       const d = Math.hypot(u.x - x, u.z - z);
       if (d < bd) { bd = d; best = u.squad; }
     }

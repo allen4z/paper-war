@@ -31,6 +31,7 @@ const defaults = () => ({
   music: true,
   shake: true,
   hints: true,
+  stage: 0, // 闯关：已经打过了几关
   manual: false, // 手动指挥（关 = 兵放下去就自己打）
 });
 
@@ -60,6 +61,7 @@ export function loadSave() {
     if (MAPS[d.map] || d.map === 'random') s.map = d.map;
     if (validDeck(d.deck)) s.deck = UNIT_TYPES.filter(k => d.deck.includes(k));
     if (d.played) for (const id of HERO_IDS) if (Number.isFinite(d.played[id])) s.played[id] = d.played[id];
+    if (Number.isFinite(d.stage)) s.stage = Math.max(0, d.stage | 0);
     if (Number.isFinite(d.games)) s.games = d.games;
     if (Number.isFinite(d.wins)) s.wins = d.wins;
     if (Number.isFinite(d.mgPlayed)) s.mgPlayed = d.mgPlayed;

@@ -14,6 +14,7 @@
 //   node tools/sim.mjs styles [每格几场]        快攻 / 后期 / 龟缩 / 均衡 四种流派互打
 //   node tools/sim.mjs snowball [每图几场]      90 秒时收入领先的一方最后赢了多少 —— 看先占营地是不是就赢定了
 //   node tools/sim.mjs maps [每图几场]            每张地图蓝红胜率（应该接近 50%）和平均时长
+//   node tools/sim.mjs campaign [每关几场]      闯关：只出兵的笨玩家打每一关，看难度曲线
 //   node tools/sim.mjs check                      冒烟检查：每张地图、每位英雄都能把一局打完，不报错
 import { makeGame, Commander, config, maps } from './headless.mjs';
 
@@ -353,10 +354,63 @@ if (mode === 'duel') {
     const r = series(N || 20, { map: m });
     console.log(`${MAPS[m].name.padEnd(5, '　')} 蓝 ${r.w} : 红 ${r.l}  超时 ${r.t}  蓝方胜率 ${pct(r.rate)}  平均 ${(r.time / 60).toFixed(1)} 分钟  打到加时 ${r.sd}`);
   }
+} else if (mode === 'campaign') {
+  // 闯关的难度曲线：蓝方是「lane」里那个只会出兵的笨玩家（基础卡组、带两位英雄、不合成），打每一关
+  const { AutoPilot } = await import('../src/auto.js');
+  const { STAGES, BossFight } = await import('../src/campaign.js');
+  const n = N || 20;
+  console.log(`蓝方 = 只出兵、不指挥的玩家（基础卡组）。每关 ${n} 场`);
+  STAGES.forEach((S, si) => {
+    let w = 0, time = 0, bossDead = 0, seen = 0;
+    for (let i = 0; i < n; i++) {
+      const foe = aiParamsForRank(S.tier, DIFFICULTY[S.diff]);
+      game.reset({ map: S.map, heroes: [HERO_IDS[i % HERO_IDS.length], HERO_IDS[(i + 3) % HERO_IDS.length]], heroUps: {}, heroLevel: 1, aiParams: foe, deck: config.DEFAULT_DECK, aiDeck: S.deck });
+      const auto = new AutoPilot({ game }); auto.setMode('lane');
+      const cb = new Commander(game, foe, 1), boss = new BossFight(game, S), base = game.world.bases[0];
+      let t = 0, want = null;
+      while (game.state === 'playing' && game.time < 900) {
+        game.update(DT); cb.update(DT); auto.update(DT); boss.update(DT);
+        if ((t += DT) < 0.5) continue;
+        t = 0;
+        const x = base.x + [-4.5, 0, 0, 0, 4.5][Math.floor(Math.random() * 5)], z = base.z - 5;
+        const hand = game.hands[0].hand;
+        if (!hand.includes(want)) want = hand[Math.floor(Math.random() * hand.length)];
+        const hid = config.cardHero(want);
+        if (hid) { if (game.canSummonHero(0, hid)) { const h = game.spawnHero(0, x, z, hid); if (h) auto.placed(h.squad, x, z); } continue; }
+        if (!game.canBuy(0, want)) continue;
+        const sq = game.spawnSquad(0, want, x, z);
+        if (sq) auto.placed(sq, x, z);
+      }
+      if (game.world.bases[0].alive && game.state === 'over') w++;
+      if (boss.unit) seen++;
+      if (boss.done) bossDead++;
+      time += game.time;
+    }
+    console.log(`  第 ${si + 1} 关 ${S.name.padEnd(6, '　')} 过关 ${pct(w / n)}   其中打倒 Boss ${bossDead} 场 / Boss 登场 ${seen} 场   平均 ${(time / n).toFixed(0)} 秒`);
+  });
 } else {
   // 冒烟检查
   let bad = 0;
   const ok = (cond, msg) => { if (!cond) { bad++; console.log('  ✗ ' + msg); } };
+  // 闯关：每一关的 Boss 都能登场、放招不报错，打倒它就算蓝方赢
+  {
+    const { STAGES, BossFight } = await import('../src/campaign.js');
+    for (const S of STAGES) {
+      game.reset({ map: S.map, aiDeck: S.deck });
+      const boss = new BossFight(game, S), step = sec => { for (let t = 0; t < sec; t += DT) { game.update(DT); boss.update(DT); } };
+      ok(MAPS[S.map] && DIFFICULTY[S.diff] && config.validDeck(S.deck) && UNITS[S.boss.type], `闯关「${S.name}」：地图 / 难度 / 卡组 / Boss 兵种写错了`);
+      step(S.boss.at + 1);
+      const u = boss.unit;
+      ok(u && u.alive && u.maxHp === S.boss.hp, `闯关「${S.name}」：Boss 没按时登场`);
+      if (!u) continue;
+      game.summon(0, 'sword', 5, u.x, u.z + 1); // 贴脸放一队兵，让跺脚之类的招式有人可打
+      step(25);
+      ok(game.state === 'playing' && isFinite(u.x) && isFinite(u.hp), `闯关「${S.name}」：Boss 放招时出了问题`);
+      if (u.alive) game.kill(u, { team: 0 });
+      step(0.1);
+      ok(game.state === 'over' && game.world.bases[0].alive && boss.done, `闯关「${S.name}」：打倒 Boss 没有判过关`);
+    }
+  }
   for (const m of MAP_IDS) {
     for (const h of HERO_IDS) {
       const r = match({ map: m, heroA: h, heroB: HERO_IDS[(HERO_IDS.indexOf(h) + 3) % HERO_IDS.length] });

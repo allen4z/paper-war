@@ -195,7 +195,7 @@ export class UI {
     on('btnPause', () => this.togglePause());
     on('btnSound', () => this.toggleSound());
     on('btnMusic', () => this.toggleMusic());
-    on('btnRestart', () => { if (this.app.state !== 'menu') this.app.startGame(); });
+    on('btnRestart', () => { if (this.app.state !== 'menu') this.app.startGame({ stage: this.app.stage }); });
     on('btnSneak', () => this.app.input.toggleSneak());
     // 竖屏：不常用的按钮收在「⋯」里，点一下展开 / 收起
     on('btnMore', () => $('sysbtns').classList.toggle('open'));
@@ -389,7 +389,9 @@ export class UI {
     this.refreshMeta();
     this.updateSelection();
     this.hint(1);
-    this.toast(mp ? `联机对战 · 出战英雄：${this.app.game.heroDef.name} · 你是蓝军，摧毁对面玩家的红色城堡即可获胜` : `${DIFFICULTY[this.diff].name}难度 · 出战英雄：${this.app.game.heroDef.name} · 摧毁红色城堡即可获胜`, '', 3800);
+    const B = this.app.boss && this.app.boss.B;
+    if (B) this.toast(`第 ${this.app.stage + 1} 关 · Boss「${B.name}」守在红色城堡门口，${B.at} 秒后出击 · 击败 Boss 或摧毁红色城堡即可过关`, '', 4500);
+    else this.toast(mp ? `联机对战 · 出战英雄：${this.app.game.heroDef.name} · 你是蓝军，摧毁对面玩家的红色城堡即可获胜` : `${DIFFICULTY[this.diff].name}难度 · 出战英雄：${this.app.game.heroDef.name} · 摧毁红色城堡即可获胜`, '', 3800);
   }
 
   togglePause() {
@@ -522,9 +524,21 @@ export class UI {
     if (ink !== c.ink) { c.ink = ink; $('ink').textContent = ink; }
     // 三路状态条（只在「兵放下去就自己打」时有）
     const st = this.app.auto.mode === 'lane' && (g.mirror ? g.remoteLanes : this.app.auto.status);
-    // 最前面是冲锋号的倒计时：按对局时间算，双方同一时刻响
-    const laneHtml = st ? `<span class="horn${HORN - (g.time % HORN) <= 5 ? ' soon' : ''}"><b>冲锋号</b><i>${Math.ceil(HORN - (g.time % HORN))}</i>秒</span>` + st.slice().sort((a, b) => a.x - b.x).map(l => `<span class="${l.kind}"><b>${l.name}</b>${l.text}</span>`).join('') : '';
+    // 冲锋号的倒计时（按对局时间算，双方同一时刻响）单独一行，不和三路的状态挤在一起
+    const hornHtml = st ? `<span class="horn${HORN - (g.time % HORN) <= 5 ? ' soon' : ''}"><b>冲锋号</b><i>${Math.ceil(HORN - (g.time % HORN))}</i>秒</span>` : '';
+    if (hornHtml !== c.horn) { c.horn = hornHtml; $('hornBar').innerHTML = hornHtml; $('hornBar').classList.toggle('hidden', !hornHtml); }
+    const laneHtml = st ? st.slice().sort((a, b) => a.x - b.x).map(l => `<span class="${l.kind}"><b>${l.name}</b>${l.text}</span>`).join('') : '';
     if (laneHtml !== c.lane) { c.lane = laneHtml; $('laneBar').innerHTML = laneHtml; $('laneBar').classList.toggle('hidden', !laneHtml); }
+    // 闯关：Boss 的血条（登场前是倒计时）
+    const bf = app.boss, bossKey = bf ? 'hp' + Math.ceil(bf.hpFrac * 200) + 'eta' + bf.eta : '';
+    if (bossKey !== c.boss) {
+      c.boss = bossKey;
+      $('bossBar').classList.toggle('hidden', !bf);
+      if (bf) {
+        $('bossName').textContent = bf.marched ? `Boss · ${bf.B.name}` : `Boss「${bf.B.name}」${bf.eta} 秒后出击`;
+        $('bossHp').style.width = (bf.hpFrac * 100).toFixed(1) + '%';
+      }
+    }
     // 「潜行」按钮亮起 = 选中的部队都在潜行
     let sk = 0, ns = 0;
     for (const s of g.selected) if (s.units.length) { ns++; if (s.sneak) sk++; }
