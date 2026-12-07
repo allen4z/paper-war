@@ -522,13 +522,11 @@ export class UI {
     const g = app.game, c = this.cache, H = g.heroDef;
     const ink = Math.floor(g.ink[0]);
     if (ink !== c.ink) { c.ink = ink; $('ink').textContent = ink; }
-    // 三路状态条（只在「兵放下去就自己打」时有）
+    // 冲锋号只在「兵放下去就自己打」时有
     const st = this.app.auto.mode === 'lane' && (g.mirror ? g.remoteLanes : this.app.auto.status);
-    // 冲锋号的倒计时（按对局时间算，双方同一时刻响）单独一行，不和三路的状态挤在一起
+    // 冲锋号的倒计时（按对局时间算，双方同一时刻响）：横屏在右下角，竖屏在顶栏下面
     const hornHtml = st ? `<span class="horn${HORN - (g.time % HORN) <= 5 ? ' soon' : ''}"><b>冲锋号</b><i>${Math.ceil(HORN - (g.time % HORN))}</i>秒</span>` : '';
     if (hornHtml !== c.horn) { c.horn = hornHtml; $('hornBar').innerHTML = hornHtml; $('hornBar').classList.toggle('hidden', !hornHtml); }
-    const laneHtml = st ? st.slice().sort((a, b) => a.x - b.x).map(l => `<span class="${l.kind}"><b>${l.name}</b>${l.text}</span>`).join('') : '';
-    if (laneHtml !== c.lane) { c.lane = laneHtml; $('laneBar').innerHTML = laneHtml; $('laneBar').classList.toggle('hidden', !laneHtml); }
     // 闯关：Boss 的血条（登场前是倒计时）
     const bf = app.boss, bossKey = bf ? 'hp' + Math.ceil(bf.hpFrac * 200) + 'eta' + bf.eta : '';
     if (bossKey !== c.boss) {
