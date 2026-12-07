@@ -390,7 +390,7 @@ export class UI {
     this.updateSelection();
     this.hint(1);
     const B = this.app.boss && this.app.boss.B;
-    if (B) this.toast(`第 ${this.app.stage + 1} 关 · Boss「${B.name}」守在红色城堡门口，${B.at} 秒后出击 · 击败 Boss 或摧毁红色城堡即可过关`, '', 4500);
+    if (B) this.toast(`第 ${this.app.stage + 1} 关 · Boss「${B.name}」${B.at} 秒后出击 · 击败它或拆掉红色城堡过关`, '', 3500);
     else this.toast(mp ? `联机对战 · 出战英雄：${this.app.game.heroDef.name} · 你是蓝军，摧毁对面玩家的红色城堡即可获胜` : `${DIFFICULTY[this.diff].name}难度 · 出战英雄：${this.app.game.heroDef.name} · 摧毁红色城堡即可获胜`, '', 3800);
   }
 

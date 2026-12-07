@@ -903,3 +903,29 @@ body.portrait #hornBar span.horn i { font-size: 26px; }
 #hornBar span.horn { border: 3px solid var(--ink); border-radius: 10px 12px 9px 13px; white-space: nowrap; }
 #hornBar span.horn b { margin-right: 5px; }
 .stage-cards .map-card b { font-size: 13px; white-space: normal; text-align: center; line-height: 1.2; }
+
+/* 战况（Boss 血条、冲锋号、三路状态）靠边放，不挡战场中间：
+   横屏在右上角、对手卡组下面竖着排；竖屏在顶栏下面排成两行窄条 */
+#battleInfo { position: absolute; top: 112px; right: 72px; width: 230px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; pointer-events: none; }
+#battleInfo #bossBar { width: 100%; justify-items: end; }
+#laneRow { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
+#battleInfo #laneBar { flex-direction: column; align-items: flex-end; gap: 4px; margin: 0; }
+#battleInfo #hornBar span.horn { font-size: 14px; padding: 2px 10px; }
+#battleInfo #hornBar span.horn i { font-size: 22px; min-width: 28px; vertical-align: -2px; }
+body.portrait #battleInfo { top: 118px; left: 8px; right: 116px; width: auto; align-items: stretch; gap: 4px; }
+body.portrait #battleInfo #bossBar { grid-template-columns: auto 1fr; align-items: center; justify-items: stretch; gap: 6px; }
+body.portrait #battleInfo #bossBar b { font-size: 13px; white-space: nowrap; }
+body.portrait #laneRow { flex-direction: row; align-items: center; gap: 4px; }
+body.portrait #battleInfo #laneBar { flex-direction: row; flex-wrap: nowrap; gap: 4px; }
+body.portrait #battleInfo #laneBar span { font-size: 11px; padding: 1px 5px; }
+body.portrait #battleInfo #hornBar span.horn { font-size: 12px; padding: 1px 6px; border-width: 2px; }
+body.portrait #battleInfo #hornBar span.horn i { font-size: 17px; min-width: 22px; margin: 0 2px; }
+body.portrait #hint, body.portrait #centerTop { top: 192px; }
+/* 提示便签和飘出来的消息：横屏一起排在左上角（军衔下面），不压在敌方城堡上；竖屏没有边可靠，排在战况条下面、最多留两条 */
+#centerTop { top: 108px; left: 14px; transform: none; align-items: flex-start; width: min(340px, 40vw); }
+#centerTop #hint { position: static; max-width: 100%; }
+#centerTop #toasts { align-items: flex-start; }
+body.portrait #centerTop { left: 50%; transform: translateX(-50%); align-items: center; width: min(600px, 92vw); }
+body.portrait #centerTop #toasts { align-items: center; }
+body.portrait #toasts .toast:nth-last-child(n+3) { display: none; }
+#toasts .toast:nth-last-child(n+4) { display: none; }

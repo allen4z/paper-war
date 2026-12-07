@@ -204,7 +204,7 @@ export class BossFight {
       this.march(u.squad);
       g.fx.ring(u.x, u.z, 3, '#ee574c', 0.8);
       g.fx.shake(0.25);
-      g.emit('alert', { text: `Boss「${B.name}」出击了！${B.tip}` });
+      g.emit('alert', { text: `Boss「${B.name}」出击了！` });
     }
     for (let i = this.later.length - 1; i >= 0; i--) if ((this.later[i].t -= dt) <= 0) this.later.splice(i, 1)[0].fn();
     const src = { type: 'boss', team: u.team }, RED = '#ee574c';
